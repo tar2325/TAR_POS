@@ -15,9 +15,13 @@ export interface SaleItem {
 
 export interface SaleOrder {
   id: string;
+  shiftId?: number;
   receiptNo: string;
   createdAt: string; // ISO string
   cashierName: string;
+  paymentMethod?: string;
+  receivedAmount?: number;
+  changeAmount?: number;
   items: SaleItem[];
   itemCount: number;
   subtotal: number;
@@ -27,6 +31,9 @@ export interface SaleOrder {
   totalCost: number;
   grossProfit: number;
   profitMarginPercent: number;
+  refunded?: boolean;
+  refundedAt?: string | null;
+  refundedBy?: string | null;
 }
 
 export interface ProductSalesSummary {

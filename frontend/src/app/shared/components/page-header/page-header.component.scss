@@ -1,11 +1,55 @@
 @use 'styles/tokens' as *;
 
 .page-header {
-  margin-bottom: $space-lg;
-  h1 { margin: 0; font-size: 24px; font-weight: $font-weight-title; }
+  // ระยะขอบเท่ากับ .page-content เพื่อให้หัวเรื่องตรงแนวกับเนื้อหา
+  box-sizing: border-box;
+  max-width: calc(1480px + #{$space-lg * 2});
+  margin: 0 auto;
+  padding: $space-lg $space-lg 0;
+
+  @media (max-width: $bp-pos-compact), (max-height: $bp-short-height) {
+    padding: $space-md $space-md 0;
+  }
+
+  @media (max-width: $bp-tablet) {
+    padding: $space-md $space-sm 0;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 46px;
+  }
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-sm;
+  }
+  @media print {
+    &__actions {
+      display: none;
+    }
+  }
+  h1 {
+    margin: 0;
+    color: $color-sidebar-text;
+    font-size: 26px;
+    font-weight: $font-weight-title;
+  }
   &__breadcrumbs {
-    display: flex; align-items: center; gap: $space-xs; margin-bottom: $space-sm;
-    color: $color-text-muted; font-size: $font-size-base;
-    mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    display: flex;
+    align-items: center;
+    gap: $space-xs;
+    margin-bottom: $space-sm;
+    color: $color-text-muted;
+    font-size: $font-size-base;
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
   }
 }

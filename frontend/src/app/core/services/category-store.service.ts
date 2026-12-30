@@ -27,7 +27,7 @@ export class CategoryStoreService {
     if (typeof window === 'undefined' || !this.http) return;
     this.http.get<Category[]>(`${environment.apiUrl}/categories`).subscribe({
       next: (data) => {
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           this.categories.set([...data].sort((a, b) => a.sortOrder - b.sortOrder));
         }
       },

@@ -1,0 +1,168 @@
+<div class="touch-pay">
+  <!-- Top Summary Header -->
+  <header class="touch-pay__header">
+    <button type="button" class="touch-pay__back" (click)="cancel()" aria-label="กลับหน้าขาย">
+      <mat-icon>arrow_back</mat-icon>
+      <span>กลับ</span>
+    </button>
+
+    <div class="touch-pay__total-card">
+      <mat-icon>shopping_cart</mat-icon>
+      <div class="touch-pay__total-text">
+        <span>ยอดรวมสุทธิ ({{ data.itemCount }} ชิ้น)</span>
+        <strong>{{ data.total | currency: 'THB' : 'symbol' : '1.2-2' : 'th' }}</strong>
+      </div>
+    </div>
+
+  </header>
+
+  <!-- 3-Column Touchscreen Body (Modeled after htdocs QuickPOS) -->
+  <div class="touch-pay__grid">
+    <!-- Column 1: Payment Methods -->
+    <section class="touch-pay__panel touch-pay__methods">
+      <h3 class="touch-pay__panel-title">
+        <mat-icon>account_balance_wallet</mat-icon>
+        ช่องทางการชำระ
+      </h3>
+
+      <button
+        type="button"
+        class="method-tile"
+        [class.is-active]="paymentMethod() === 'CASH'"
+        [attr.aria-pressed]="paymentMethod() === 'CASH'"
+        (click)="selectMethod('CASH')"
+      >
+        <mat-icon>payments</mat-icon>
+        <div>
+          <strong>เงินสด</strong>
+          <small>รับเงินและคำนวณเงินทอน</small>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        class="method-tile"
+        [class.is-active]="paymentMethod() === 'TRANSFER'"
+        [attr.aria-pressed]="paymentMethod() === 'TRANSFER'"
+        (click)="selectMethod('TRANSFER')"
+      >
+        <mat-icon>qr_code_2</mat-icon>
+        <div>
+          <strong>โอนเงิน / พร้อมเพย์</strong>
+          <small>รับยอดพอดี ไม่ต้องทอน</small>
+        </div>
+      </button>
+    </section>
+
+    <!-- Column 2: Quick Cash Banknotes + Received / Change Readout -->
+    <section class="touch-pay__panel touch-pay__center">
+      @if (paymentMethod() === 'CASH') {
+        <div class="touch-pay__panel-head">
+          <h3 class="touch-pay__panel-title">
+            <mat-icon>local_atm</mat-icon>
+            กดเพิ่มธนบัตร / เหรียญ (บวกทบ)
+          </h3>
+          <button type="button" class="exact-btn" (click)="setExact()">
+            <mat-icon>check</mat-icon>
+            รับพอดี
+          </button>
+        </div>
+
+        <div class="cash-grid">
+          @for (opt of quickCashOptions; track opt.amount) {
+            <button
+              type="button"
+              class="cash-tile"
+              [class.cash-tile--note]="opt.kind === 'note'"
+              (click)="addCash(opt.amount)"
+            >
+              <span class="cash-tile__plus">+</span>
+              <span class="cash-tile__val">{{ opt.label }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="money-boxes">
+          <div class="money-box money-box--received">
+            <div class="money-box__head">
+              <label for="touch-received-input">รับเงิน (บาท)</label>
+              @if (receivedInput()) {
+                <button type="button" class="money-box__clear" (click)="clearCash()">
+                  <mat-icon>close</mat-icon>
+                  ล้าง
+                </button>
+              }
+            </div>
+            <input
+              id="touch-received-input"
+              type="text"
+              inputmode="decimal"
+              class="money-box__input"
+              placeholder="0.00"
+              [ngModel]="receivedInput()"
+              (ngModelChange)="onManualInput($event)"
+              (keyup.enter)="confirm()"
+            />
+          </div>
+
+          <div class="money-box money-box--change" [class.is-short]="changeAmount() < 0">
+            <span class="money-box__label">
+              {{ changeAmount() < 0 ? 'ยังขาดอีก' : 'เงินทอน' }}
+            </span>
+            <strong class="money-box__value">
+              {{
+                (changeAmount() < 0 ? -changeAmount() : changeAmount())
+                  | currency: 'THB' : 'symbol' : '1.2-2' : 'th'
+              }}
+            </strong>
+          </div>
+        </div>
+      } @else {
+        <div class="transfer-panel">
+          <div class="transfer-panel__icon">
+            <mat-icon>qr_code_2</mat-icon>
+          </div>
+          <h3>ชำระด้วยการโอนเงิน / พร้อมเพย์</h3>
+          <p class="transfer-panel__amount">
+            {{ data.total | currency: 'THB' : 'symbol' : '1.2-2' : 'th' }}
+          </p>
+          <p class="transfer-panel__hint">
+            ตรวจสอบสลิปโอนเงินจากลูกค้าให้ตรงยอด แล้วกดปุ่ม <strong>ยืนยันชำระเงิน</strong>
+          </p>
+        </div>
+      }
+    </section>
+
+    <!-- Column 3: Touch Numpad + Big Confirm Button -->
+    <section class="touch-pay__panel touch-pay__right">
+      <div class="numpad" [class.is-disabled]="paymentMethod() === 'TRANSFER'">
+        @for (key of numpadKeys; track key) {
+          <button
+            type="button"
+            class="numpad__key"
+            [class.numpad__key--del]="key === 'DEL'"
+            [disabled]="paymentMethod() === 'TRANSFER'"
+            (click)="pressNumpad(key)"
+          >
+            @if (key === 'DEL') {
+              <mat-icon>backspace</mat-icon>
+              <span>ลบ</span>
+            } @else {
+              {{ key }}
+            }
+          </button>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="touch-pay__confirm"
+        [disabled]="!canConfirm()"
+        (click)="confirm()"
+      >
+        <mat-icon>check_circle</mat-icon>
+        <span>ยืนยันชำระเงิน</span>
+      </button>
+    </section>
+  </div>
+</div>

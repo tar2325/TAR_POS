@@ -1,9 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable, catchError, of, tap, throwError } from 'rxjs';
 import { DailySalesSummary, ProductSalesSummary, ReportPeriod, SaleItem, SaleOrder } from '../../models/sale.model';
 import { ReceiptData } from '../../models/receipt.model';
 import { ProductStoreService } from './product-store.service';
 import { CategoryStoreService } from './category-store.service';
+import { ShiftStoreService } from './shift-store.service';
 import { getMockSales } from '../data/mock-sales.data';
 import { environment } from '../../../environments/environment';
 
@@ -14,6 +16,7 @@ export class SaleStoreService {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly productStore = inject(ProductStoreService);
   private readonly categoryStore = inject(CategoryStoreService);
+  private readonly shiftStore = inject(ShiftStoreService);
 
   private readonly orders = signal<SaleOrder[]>(this.loadOrders());
 
@@ -31,7 +34,7 @@ export class SaleStoreService {
     if (typeof window === 'undefined' || !this.http) return;
     this.http.get<SaleOrder[]>(`${environment.apiUrl}/sales`).subscribe({
       next: (serverOrders) => {
-        if (Array.isArray(serverOrders) && serverOrders.length > 0) {
+        if (Array.isArray(serverOrders)) {
           this.orders.set(serverOrders);
           this.persistOrders(serverOrders);
         }
@@ -91,11 +94,21 @@ export class SaleStoreService {
     const profitMarginPercent = totalRevenue > 0 ? Math.round((grossProfit / totalRevenue) * 10000) / 100 : 0;
     const itemCount = receipt.items.reduce((acc, it) => acc + it.quantity, 0);
 
+    const paymentMethod = receipt.paymentMethod ?? 'CASH';
+    const receivedAmount =
+      receipt.receivedAmount ?? (paymentMethod === 'TRANSFER' ? totalRevenue : totalRevenue);
+    const changeAmount =
+      receipt.changeAmount ?? Math.max(0, Math.round((receivedAmount - totalRevenue) * 100) / 100);
+
     const newOrder: SaleOrder = {
       id: receipt.receiptNo,
+      shiftId: receipt.shiftId,
       receiptNo: receipt.receiptNo,
       createdAt: receipt.createdAt instanceof Date ? receipt.createdAt.toISOString() : new Date(receipt.createdAt).toISOString(),
       cashierName: cashierName || receipt.cashierName || 'พนักงานขาย',
+      paymentMethod,
+      receivedAmount,
+      changeAmount,
       items: saleItems,
       itemCount,
       subtotal: receipt.summary.subtotal,
@@ -105,6 +118,7 @@ export class SaleStoreService {
       totalCost,
       grossProfit,
       profitMarginPercent,
+      refunded: false,
     };
 
     this.orders.update((list) => {
@@ -113,11 +127,14 @@ export class SaleStoreService {
       return updated;
     });
 
-    if (this.http) {
+    if (this.http && receipt.shiftId != null) {
       this.http.post<SaleOrder>(`${environment.apiUrl}/sales`, {
+        shiftId: receipt.shiftId,
         receiptNo: receipt.receiptNo,
         cashierName: newOrder.cashierName,
-        paymentMethod: 'CASH',
+        paymentMethod,
+        receivedAmount,
+        changeAmount,
         discount: newOrder.discount,
         tax: newOrder.tax,
         items: receipt.items.map((it) => ({
@@ -129,12 +146,146 @@ export class SaleStoreService {
         next: () => {
           this.productStore.loadProducts();
           this.productStore.loadMovements();
+          this.shiftStore.loadShifts().subscribe();
         },
         error: (err) => console.error('Failed to sync sale to API:', err),
       });
     }
 
     return newOrder;
+  }
+
+  /**
+   * Atomic checkout flow (matches htdocs QuickPOS):
+   * Calls POST /sales FIRST with shiftId, paymentMethod, receivedAmount, and only updates
+   * local state / returns success after backend commits.
+   */
+  checkout$(receipt: ReceiptData, cashierName: string): Observable<SaleOrder> {
+    const paymentMethod = receipt.paymentMethod ?? 'CASH';
+    const totalRevenue = Math.round(receipt.summary.total * 100) / 100;
+    const receivedAmount =
+      receipt.receivedAmount ?? (paymentMethod === 'TRANSFER' ? totalRevenue : totalRevenue);
+    const changeAmount =
+      receipt.changeAmount ?? Math.max(0, Math.round((receivedAmount - totalRevenue) * 100) / 100);
+
+    if (!this.http || receipt.shiftId == null) {
+      const localOrder = this.recordSale(receipt, cashierName);
+      this.shiftStore.recordLocalSale(paymentMethod, totalRevenue);
+      return of(localOrder);
+    }
+
+    return this.http
+      .post<SaleOrder>(`${environment.apiUrl}/sales`, {
+        shiftId: receipt.shiftId,
+        receiptNo: receipt.receiptNo,
+        cashierName: cashierName || receipt.cashierName || 'พนักงานขาย',
+        paymentMethod,
+        receivedAmount,
+        changeAmount,
+        discount: receipt.summary.discount,
+        tax: receipt.summary.tax,
+        items: receipt.items.map((it) => ({
+          productId: it.product.id,
+          quantity: it.quantity,
+          price: it.product.price,
+        })),
+      })
+      .pipe(
+        tap((saved) => {
+          this.orders.update((list) => {
+            const updated = [saved, ...list.filter((o) => o.receiptNo !== saved.receiptNo)];
+            this.persistOrders(updated);
+            return updated;
+          });
+          this.productStore.loadProducts();
+          this.productStore.loadMovements();
+          this.shiftStore.loadShifts().subscribe();
+        }),
+        catchError((err) => {
+          if (err?.status === 0 && !environment.production) {
+            const localOrder = this.recordSale(receipt, cashierName);
+            this.shiftStore.recordLocalSale(paymentMethod, totalRevenue);
+            return of(localOrder);
+          }
+          return throwError(() => err);
+        }),
+      );
+  }
+
+  /**
+   * Lists all bills belonging to a cashier shift.
+   */
+  loadShiftOrders(shiftId: number): Observable<SaleOrder[]> {
+    const localFiltered = this.orders().filter((o) => o.shiftId === shiftId);
+    if (!this.http) {
+      return of(localFiltered);
+    }
+    return this.http.get<SaleOrder[]>(`${environment.apiUrl}/sales/shift/${shiftId}`).pipe(
+      catchError(() => of(localFiltered)),
+    );
+  }
+
+  /**
+   * Refunds a sale order, restoring stock and updating shift totals.
+   */
+  refundSale(receiptNo: string, shiftId: number, cashierName: string): Observable<SaleOrder> {
+    if (!this.http) {
+      return of(this.applyLocalRefund(receiptNo, cashierName));
+    }
+    return this.http
+      .post<SaleOrder>(`${environment.apiUrl}/sales/${encodeURIComponent(receiptNo)}/refund`, {
+        shiftId,
+      })
+      .pipe(
+        tap((refundedOrder) => {
+          this.orders.update((list) => {
+            const updated = list.map((o) => (o.receiptNo === receiptNo ? refundedOrder : o));
+            this.persistOrders(updated);
+            return updated;
+          });
+          this.productStore.loadProducts();
+          this.productStore.loadMovements();
+          this.shiftStore.loadShifts().subscribe();
+        }),
+        catchError((err) => {
+          if (err?.status === 0 && !environment.production) {
+            return of(this.applyLocalRefund(receiptNo, cashierName));
+          }
+          return throwError(() => err);
+        }),
+      );
+  }
+
+  private applyLocalRefund(receiptNo: string, cashierName: string): SaleOrder {
+    const target = this.orders().find((o) => o.receiptNo === receiptNo);
+    if (!target) {
+      throw new Error(`ไม่พบใบเสร็จเลขที่ ${receiptNo}`);
+    }
+    for (const item of target.items) {
+      this.productStore.adjustStock(
+        {
+          productId: item.productId,
+          quantity: item.quantity,
+          type: 'REFUND',
+          note: `คืนสินค้า บิล ${receiptNo}`,
+        },
+        cashierName,
+      );
+    }
+    const refundedOrder: SaleOrder = {
+      ...target,
+      refunded: true,
+      refundedAt: new Date().toISOString(),
+      refundedBy: cashierName,
+    };
+    this.orders.update((list) => {
+      const updated = list.map((o) => (o.receiptNo === receiptNo ? refundedOrder : o));
+      this.persistOrders(updated);
+      return updated;
+    });
+    const method = target.paymentMethod === 'TRANSFER' ? 'TRANSFER' : 'CASH';
+    this.shiftStore.recordLocalSale(method, target.total, true);
+    return refundedOrder;
   }
 
   /**
@@ -197,6 +348,7 @@ export class SaleStoreService {
     const endMs = endDate.getTime();
 
     const filtered = this.orders().filter((order) => {
+      if (order.refunded) return false;
       const time = new Date(order.createdAt).getTime();
       return time >= startMs && time <= endMs;
     });

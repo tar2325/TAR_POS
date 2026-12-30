@@ -101,7 +101,10 @@ public class DatabaseConfig {
 
                 String jdbcUrl = "jdbc:postgresql://" + host + ":" + port + path;
                 if (query != null && !query.isBlank()) {
-                    jdbcUrl += "?" + query;
+                    String cleaned = query.replaceAll("(^|&)channel_binding=[^&]*", "")
+                            .replaceAll("^&|&$", "")
+                            .replace("&&", "&");
+                    jdbcUrl += !cleaned.isBlank() ? "?" + cleaned : "?sslmode=require";
                 } else {
                     jdbcUrl += "?sslmode=prefer";
                 }
@@ -126,6 +129,8 @@ public class DatabaseConfig {
         String driver = "org.postgresql.Driver";
         if (trimmedUrl.startsWith("jdbc:h2:")) {
             driver = "org.h2.Driver";
+        } else if (trimmedUrl.startsWith("jdbc:mariadb:")) {
+            driver = "org.mariadb.jdbc.Driver";
         } else if (trimmedUrl.startsWith("jdbc:mysql:")) {
             driver = "com.mysql.cj.jdbc.Driver";
         }
@@ -143,8 +148,10 @@ public class DatabaseConfig {
         return flyway -> {
             try (Connection conn = flyway.getConfiguration().getDataSource().getConnection()) {
                 String dbName = conn.getMetaData().getDatabaseProductName();
-                if ("H2".equalsIgnoreCase(dbName)) {
-                    log.info("In-memory H2 database detected: Skipping Flyway migrations; Hibernate will manage schema.");
+                if ("H2".equalsIgnoreCase(dbName)
+                        || dbName.toLowerCase().contains("mariadb")
+                        || dbName.toLowerCase().contains("mysql")) {
+                    log.info("{} database detected: Skipping Flyway migrations (managed externally).", dbName);
                     return;
                 }
             } catch (Exception e) {

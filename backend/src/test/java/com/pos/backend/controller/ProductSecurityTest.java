@@ -3,7 +3,10 @@ package com.pos.backend.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pos.backend.dto.ProductRequest;
 import com.pos.backend.model.AppUser;
+import com.pos.backend.model.Category;
 import com.pos.backend.model.UserRole;
+import com.pos.backend.repository.CategoryRepository;
+import com.pos.backend.repository.ProductRepository;
 import com.pos.backend.security.JwtService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,12 @@ class ProductSecurityTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private CategoryRepository categoryRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
 
     @Test
     @DisplayName("GET /products without JWT token returns 401 Unauthorized")
@@ -103,5 +112,50 @@ class ProductSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(bulkReq)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("POST /products accepts compressed base64 photo data URLs longer than 500 chars")
+    void shouldAcceptLargeCompressedPhotoDataUrl() throws Exception {
+        Category cat = categoryRepository.save(Category.builder()
+                .name("หมวดรูปทดสอบ-" + System.nanoTime())
+                .icon("photo_camera")
+                .sortOrder(99)
+                .active(true)
+                .build());
+
+        AppUser manager = AppUser.builder()
+                .id(100L)
+                .username("manager_photo_tester")
+                .role(UserRole.MANAGER)
+                .build();
+        String managerToken = jwtService.issue(manager);
+
+        String longDataUrl = "data:image/jpeg;base64," + "A".repeat(4000);
+        String uniqueCode = String.valueOf(System.nanoTime()).substring(0, 8);
+        ProductRequest req = new ProductRequest(
+                "SKU-PHOTO-" + uniqueCode,
+                "885777" + uniqueCode,
+                "สินค้าถ่ายจากมือถือ",
+                BigDecimal.valueOf(45.0),
+                BigDecimal.valueOf(30.0),
+                cat.getId(),
+                longDataUrl,
+                0,
+                2,
+                true,
+                null
+        );
+
+        try {
+            mockMvc.perform(post("/products")
+                            .header("Authorization", "Bearer " + managerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isCreated());
+        } finally {
+            productRepository.findByBarcode("885777" + uniqueCode).ifPresent(productRepository::delete);
+            categoryRepository.deleteById(cat.getId());
+        }
     }
 }

@@ -1,0 +1,126 @@
+@use 'styles/tokens' as *;
+
+.shift-bills {
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+  padding: $space-lg;
+  max-height: 85vh;
+
+  &__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: $space-sm;
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: $color-text-muted;
+    }
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: $space-sm;
+    overflow-y: auto;
+    min-height: 160px;
+    max-height: 55vh;
+  }
+
+  &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: $space-xl;
+    color: $color-text-muted;
+
+    mat-icon {
+      font-size: 40px;
+      width: 40px;
+      height: 40px;
+      opacity: 0.5;
+    }
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+.bill-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: $space-md;
+  padding: 12px 14px;
+  border: 1px solid $color-border;
+  border-radius: $radius-md;
+  background: $color-surface;
+
+  &.is-refunded {
+    opacity: 0.65;
+    background: $color-low-bg;
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &__badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    background: rgba($color-primary, 0.1);
+    color: $color-primary;
+
+    &.is-transfer {
+      background: rgba($color-primary, 0.1);
+      color: $color-primary;
+    }
+
+    &--refunded {
+      background: rgba($color-danger, 0.15);
+      color: $color-danger;
+    }
+  }
+
+  &__meta {
+    margin-top: 4px;
+    display: flex;
+    gap: 6px;
+    font-size: 14px;
+    color: $color-text-muted;
+  }
+
+  &__right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  &__total {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 6px;
+  }
+}

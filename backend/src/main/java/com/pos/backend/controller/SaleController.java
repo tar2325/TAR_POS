@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 @RestController
+@org.springframework.context.annotation.Profile("!htdocs")
 @RequestMapping("/sales")
 @RequiredArgsConstructor
 @Tag(name = "Sales", description = "POS Checkout, order history, and daily sales/profit summary")
@@ -46,6 +47,23 @@ public class SaleController {
     @Operation(summary = "Get a sale order by receipt number")
     public SaleDtos.SaleOrderResponse getByReceiptNo(@PathVariable String receiptNo) {
         return saleService.getByReceiptNo(receiptNo);
+    }
+
+    @GetMapping("/shift/{shiftId}")
+    @Operation(summary = "List all sale orders belonging to a cashier shift")
+    public List<SaleDtos.SaleOrderResponse> listByShift(@PathVariable Long shiftId) {
+        return saleService.listByShift(shiftId);
+    }
+
+    @PostMapping("/{receiptNo}/refund")
+    @Operation(summary = "Refund a sale order, restoring stock and excluding it from shift cash totals")
+    public SaleDtos.SaleOrderResponse refund(
+            @PathVariable String receiptNo,
+            @Valid @RequestBody SaleDtos.RefundSaleRequest request,
+            Authentication auth
+    ) {
+        String username = auth != null ? auth.getName() : "cashier";
+        return saleService.refund(receiptNo, request.shiftId(), username);
     }
 
     @GetMapping("/summary")

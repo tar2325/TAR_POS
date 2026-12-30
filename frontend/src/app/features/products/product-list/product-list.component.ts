@@ -1,14 +1,19 @@
-import { Component, computed, ElementRef, HostListener, inject, OnInit, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  HostListener,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { MatTableModule } from '@angular/material/table';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ProductStoreService } from '../../../core/services/product-store.service';
@@ -34,11 +39,7 @@ import {
     PageHeaderComponent,
     LoadingComponent,
     EmptyStateComponent,
-    MatTableModule,
-    MatButtonModule,
     MatIconModule,
-    MatFormFieldModule,
-    MatInputModule,
     MatSnackBarModule,
     MatSlideToggleModule,
     MatTooltipModule,
@@ -55,17 +56,12 @@ export class ProductListComponent implements OnInit {
 
   private readonly scannerInputRef = viewChild<ElementRef<HTMLInputElement>>('scannerInput');
 
-  protected readonly breadcrumbs = [
-    { label: 'แดชบอร์ด', route: '/dashboard' },
-    { label: 'สินค้า' },
-  ];
   protected readonly loading = signal(true);
   protected readonly searchQuery = signal('');
   protected readonly scanBarcodeInput = signal('');
   protected readonly fastRestockMode = signal(false);
 
   protected readonly canEdit = computed(() => this.authService.hasRole(['ADMIN', 'MANAGER']));
-  protected readonly displayedColumns = ['image', 'sku', 'name', 'category', 'price', 'stock', 'actions'];
 
   // Reactive product list derived from Store signals
   protected readonly products = computed(() => {
@@ -78,7 +74,7 @@ export class ProductListComponent implements OnInit {
       (p) =>
         p.name.toLowerCase().includes(query) ||
         p.sku.toLowerCase().includes(query) ||
-        p.barcode.includes(query)
+        p.barcode.includes(query),
     );
   });
 
@@ -154,13 +150,17 @@ export class ProductListComponent implements OnInit {
           type: 'RECEIVE',
           note: 'ยิงบาร์โค้ดรับสต็อกด่วน (+1)',
         },
-        cashierName
+        cashierName,
       );
 
       const updated = this.store.findById(existing.id) ?? existing;
-      this.snackBar.open(`⚡ รับสต็อก "${updated.name}" +1 ชิ้น สำเร็จ! (คงเหลือ ${updated.stock})`, 'ปิด', {
-        duration: 2500,
-      });
+      this.snackBar.open(
+        `⚡ รับสต็อก "${updated.name}" +1 ชิ้น สำเร็จ! (คงเหลือ ${updated.stock})`,
+        'ปิด',
+        {
+          duration: 2500,
+        },
+      );
       this.focusScanner();
       return;
     }

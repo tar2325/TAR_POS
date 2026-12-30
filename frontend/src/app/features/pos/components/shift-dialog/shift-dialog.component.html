@@ -1,0 +1,117 @@
+<div class="shift-dialog">
+  <header class="shift-dialog__header">
+    <mat-icon [class.is-close]="data.mode === 'close'">
+      {{ data.mode === 'open' ? 'lock_open' : 'lock' }}
+    </mat-icon>
+    <div>
+      <h2>{{ data.mode === 'open' ? 'เปิดกะการขาย' : 'สรุปและปิดกะการขาย' }}</h2>
+      <p>
+        @if (data.mode === 'open') {
+          กรอกยอดเงินทอนตั้งต้นในลิ้นชักก่อนเริ่มขายสินค้า
+        } @else if (data.shift) {
+          กะ #{{ data.shift.id }} • เปิดเมื่อ {{ data.shift.openedAt | date:'dd/MM/yyyy HH:mm':'':'th' }}
+        }
+      </p>
+    </div>
+  </header>
+
+  <mat-divider />
+
+  @if (data.mode === 'close' && data.shift) {
+    <section class="shift-summary">
+      <div class="shift-summary__row">
+        <span>จำนวนบิลในกะ</span>
+        <strong>{{ data.shift.bills }} บิล</strong>
+      </div>
+      <div class="shift-summary__row">
+        <span>เงินสดเปิดกะ</span>
+        <strong>{{ data.shift.opening | currency:'THB':'symbol':'1.2-2':'th' }}</strong>
+      </div>
+      <div class="shift-summary__row">
+        <span>ยอดขายเงินสด</span>
+        <strong>{{ data.shift.cash | currency:'THB':'symbol':'1.2-2':'th' }}</strong>
+      </div>
+      <div class="shift-summary__row">
+        <span>ยอดขายโอนเงิน / พร้อมเพย์</span>
+        <strong>{{ data.shift.transfer | currency:'THB':'symbol':'1.2-2':'th' }}</strong>
+      </div>
+      <mat-divider />
+      <div class="shift-summary__row shift-summary__row--highlight">
+        <span>เงินสดที่ควรมีในลิ้นชัก</span>
+        <strong>{{ data.shift.expected | currency:'THB':'symbol':'1.2-2':'th' }}</strong>
+      </div>
+    </section>
+  }
+
+  <div class="shift-dialog__body">
+    <mat-form-field appearance="outline" class="shift-dialog__input">
+      <mat-label>
+        {{ data.mode === 'open' ? 'ยอดเงินสดเปิดกะ (บาท)' : 'ยอดเงินสดที่นับได้จริง (บาท)' }}
+      </mat-label>
+      <input
+        matInput
+        type="number"
+        min="0"
+        step="1"
+        [ngModel]="amount()"
+        (ngModelChange)="onAmountChange($event)"
+        (keyup.enter)="submit()"
+        autofocus
+      />
+      <span matTextSuffix>฿</span>
+    </mat-form-field>
+
+    @if (data.mode === 'open') {
+      <div class="shift-presets">
+        @for (preset of presets; track preset) {
+          <button
+            type="button"
+            mat-stroked-button
+            [class.is-active]="amount() === preset"
+            (click)="setAmount(preset)"
+          >
+            {{ preset | currency:'THB':'symbol':'1.0-0':'th' }}
+          </button>
+        }
+      </div>
+    } @else if (data.shift) {
+      <div
+        class="shift-diff"
+        [class.shift-diff--exact]="difference() === 0"
+        [class.shift-diff--over]="difference() > 0"
+        [class.shift-diff--short]="difference() < 0"
+      >
+        <span>ผลต่างเงินสด (นับจริง - คาดหวัง)</span>
+        <strong>
+          @if (difference() === 0) {
+            ตรงยอด (฿0.00)
+          } @else if (difference() > 0) {
+            เกิน +{{ difference() | currency:'THB':'symbol':'1.2-2':'th' }}
+          } @else {
+            ขาด {{ difference() | currency:'THB':'symbol':'1.2-2':'th' }}
+          }
+        </strong>
+      </div>
+    }
+
+    @if (errorMessage()) {
+      <p class="shift-dialog__error">{{ errorMessage() }}</p>
+    }
+  </div>
+
+  <footer class="shift-dialog__actions">
+    <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
+      ยกเลิก
+    </button>
+    <button
+      mat-flat-button
+      type="button"
+      [class.btn-danger]="data.mode === 'close'"
+      [disabled]="submitting()"
+      (click)="submit()"
+    >
+      <mat-icon>{{ data.mode === 'open' ? 'play_arrow' : 'check_circle' }}</mat-icon>
+      {{ data.mode === 'open' ? 'ยืนยันเปิดกะ' : 'ยืนยันปิดกะ' }}
+    </button>
+  </footer>
+</div>

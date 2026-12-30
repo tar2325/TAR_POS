@@ -1,69 +1,207 @@
 @use 'styles/tokens' as *;
 
+// แถบแคบ: ไอคอนอยู่บน ชื่อเมนูอยู่ล่าง
+@mixin rail {
+  width: $sidebar-collapsed-width;
+  padding: $space-md 10px;
+
+  .sidebar__name,
+  .sidebar__user {
+    display: none;
+  }
+
+  .sidebar__brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .sidebar__link {
+    flex-direction: column;
+    justify-content: center;
+    gap: $space-xs;
+    min-height: 64px;
+    padding: $space-xs;
+    font-size: 13px;
+    line-height: 1.35;
+    text-align: center;
+  }
+
+  .sidebar__logout {
+    margin-top: auto;
+  }
+
+  .menu-badge {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    min-width: 20px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+}
+
 .sidebar {
-  width: $sidebar-width;
-  min-height: 100vh;
-  background: $color-sidebar-bg;
-  color: $color-sidebar-text;
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  transition: width 0.2s ease;
-
-  &--collapsed { width: $sidebar-collapsed-width; }
+  gap: 6px;
+  width: $sidebar-width;
+  height: 100vh;
+  height: 100dvh;
+  padding: $space-md;
+  overflow-y: auto;
+  background: $color-sidebar-bg;
+  color: $color-sidebar-text;
 
   &__brand {
     display: flex;
     align-items: center;
-    gap: $space-sm;
-    height: $header-height;
-    padding: 0 $space-md;
+    justify-content: space-between;
+    min-height: 44px;
+    padding-left: $space-sm;
+    margin-bottom: 6px;
+  }
+
+  &__name {
+    font-size: 20px;
     font-weight: $font-weight-title;
-    font-size: 18px;
-    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-    mat-icon { color: $color-sidebar-active; }
+  }
+
+  &__toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 22px;
+    background: transparent;
+    color: $color-sidebar-active;
+    cursor: pointer;
+    &:hover {
+      background: $color-sidebar-tint;
+    }
   }
 
   &__nav {
     display: flex;
     flex-direction: column;
-    padding: $space-md $space-sm;
-    gap: $space-xs;
+    gap: 6px;
+    margin-top: 10px;
   }
 
   &__link {
+    position: relative;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: $space-md;
-    min-height: 44px;
+    flex-shrink: 0;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
     padding: 0 $space-md;
-    border-radius: $radius-sm;
+    border: 0;
+    border-radius: 18px;
+    background: transparent;
     color: $color-sidebar-text;
-    &:hover { background: rgba(255, 255, 255, 0.06); }
-    &--active {
-      background: rgba($color-sidebar-active, 0.2);
+    font-size: 17px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease-out;
+
+    mat-icon {
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      background: $color-sidebar-tint;
+    }
+
+    &--active,
+    &--active:hover {
+      background: $color-sidebar-active;
       color: #fff;
-      mat-icon { color: $color-sidebar-active; }
+    }
+
+    &--sell {
+      background: $color-sell;
+      color: $color-sell-text;
+    }
+    &--sell:hover {
+      background: #f7b636;
     }
   }
 
-  &--collapsed &__link { justify-content: center; padding: 0; }
+  &__toggle:focus-visible,
+  &__link:focus-visible {
+    outline: 3px solid $color-sidebar-active;
+    outline-offset: -3px;
+  }
+
+  // ขอบเขียวบนพื้นเขียวมองไม่เห็น จึงใช้สีเหลือง
+  &__link--active:focus-visible {
+    outline-color: $color-sell;
+  }
+
+  &__user {
+    display: flex;
+    flex-direction: column;
+    margin-top: auto;
+    padding: 12px $space-sm 4px;
+    overflow-wrap: anywhere;
+    strong {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    span {
+      font-size: 14px;
+      color: $color-sidebar-muted;
+    }
+  }
+
+  &__logout {
+    color: $color-sidebar-danger;
+  }
+
+  &--collapsed {
+    @include rail;
+  }
+}
+
+.menu-badge {
+  box-sizing: border-box;
+  margin-left: auto;
+  min-width: 26px;
+  padding: 1px 8px;
+  border-radius: 12px;
+  background: $color-low-stock-bg;
+  color: $color-low-stock-text;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: #{$bp-sidebar-full - 0.02px}) {
+  .sidebar {
+    @include rail;
+    .sidebar__brand {
+      display: none;
+    }
+  }
 }
 
 @media (max-width: $bp-tablet) {
   .sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 260px !important;
-    z-index: 1000;
-    box-shadow: $shadow-lg;
-    transform: translateX(-100%);
-    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: none;
+  }
+}
 
-    &--mobile-open {
-      transform: translateX(0);
-    }
+@media print {
+  .sidebar {
+    display: none;
   }
 }

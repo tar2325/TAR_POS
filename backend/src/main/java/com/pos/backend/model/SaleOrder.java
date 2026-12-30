@@ -21,6 +21,8 @@ public class SaleOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    private Long shiftId;
+
     @Column(name = "receipt_no", nullable = false, unique = true, length = 50)
     private String receiptNo;
 
@@ -77,6 +79,19 @@ public class SaleOrder {
     @Column(name = "created_at", nullable = false)
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(nullable = false)
+    @Builder.Default
+    private Boolean refunded = false;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
+    @Column(name = "refunded_by", length = 100)
+    private String refundedBy;
+
+    @Column(name = "refund_shift_id")
+    private Long refundShiftId;
 
     @OneToMany(mappedBy = "saleOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

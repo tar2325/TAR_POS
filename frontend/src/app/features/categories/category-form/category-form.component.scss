@@ -5,7 +5,7 @@
   border: 1px solid $color-border;
   border-radius: $radius-md;
   padding: $space-lg;
-  max-width: 560px;
+  max-width: 640px;
 }
 
 .form-grid {
@@ -13,7 +13,9 @@
   grid-template-columns: 1fr 1fr;
   gap: $space-md;
 
-  .full { grid-column: 1 / -1; }
+  .full {
+    grid-column: 1 / -1;
+  }
 }
 
 .form-actions {
@@ -51,7 +53,8 @@
     flex-direction: column-reverse;
     gap: $space-sm;
 
-    button, a {
+    button,
+    a {
       width: 100%;
       justify-content: center;
     }

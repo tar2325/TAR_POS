@@ -8,5 +8,8 @@ import java.util.Optional;
 
 @Repository
 public interface AppUserRepository extends JpaRepository<AppUser, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<AppUser> findLockedByUsername(String username);
+
     Optional<AppUser> findByUsername(String username);
 }

@@ -79,6 +79,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- MariaDB / MySQL Driver for htdocs (QuickPOS) database -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- H2 Database for in-memory testing or fallback development -->
         <dependency>
             <groupId>com.h2database</groupId>

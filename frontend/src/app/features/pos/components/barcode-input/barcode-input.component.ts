@@ -8,7 +8,10 @@ import { MatIconModule } from '@angular/material/icon';
   styleUrl: './barcode-input.component.scss',
 })
 export class BarcodeInputComponent {
+  /** กด Enter หรือสแกนเสร็จ หน้าที่รับไปใช้เป็นคนสั่ง clear() เอง */
   readonly scan = output<string>();
+  /** ข้อความที่กำลังพิมพ์ ใช้กรองรายการสินค้า */
+  readonly query = output<string>();
 
   private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('barcodeInput');
   protected readonly hasValue = signal(false);
@@ -22,34 +25,22 @@ export class BarcodeInputComponent {
   }
 
   onInput(event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    this.hasValue.set(val.trim().length > 0);
+    this.update((event.target as HTMLInputElement).value);
   }
 
   clear(): void {
     const el = this.inputRef()?.nativeElement;
     if (el) {
       el.value = '';
-      this.hasValue.set(false);
-      el.focus();
+      this.update('');
     }
   }
 
   submit(): void {
-    const el = this.inputRef()?.nativeElement;
-    if (!el) {
-      return;
+    const value = this.inputRef()?.nativeElement.value.trim();
+    if (value) {
+      this.scan.emit(value);
     }
-
-    const value = el.value.trim();
-    if (!value) {
-      return;
-    }
-
-    this.scan.emit(value);
-    el.value = '';
-    this.hasValue.set(false);
-    this.focus();
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -59,5 +50,10 @@ export class BarcodeInputComponent {
     } else if (event.key === 'Escape') {
       this.clear();
     }
+  }
+
+  private update(value: string): void {
+    this.hasValue.set(value.trim().length > 0);
+    this.query.emit(value);
   }
 }

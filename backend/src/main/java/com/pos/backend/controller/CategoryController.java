@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@org.springframework.context.annotation.Profile("!htdocs")
 @RequestMapping("/categories")
 @RequiredArgsConstructor
 @Tag(name = "Categories")

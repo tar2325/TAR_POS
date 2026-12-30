@@ -1,0 +1,343 @@
+@use 'styles/tokens' as *;
+
+// ชิ้นส่วนที่หน้าหลังบ้านใช้ร่วมกัน (ตาราง ปุ่ม ช่องค้นหา ป้ายสถานะ)
+
+.main-layout {
+  .page-content {
+    max-width: 1480px;
+  }
+}
+
+.adm-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $space-sm;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 23px;
+  background: $color-sidebar-soft;
+  color: $color-sidebar-active;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out;
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+  }
+  &:hover {
+    background: #cfe5e0;
+  }
+
+  &--main {
+    background: $color-sidebar-active;
+    color: #fff;
+  }
+  &--main:hover {
+    background: #00463e;
+  }
+
+  &--icon {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 22px;
+    background: transparent;
+  }
+  &--icon mat-icon {
+    width: 22px;
+    height: 22px;
+    font-size: 22px;
+  }
+  &--icon:hover {
+    background: $color-sidebar-soft;
+  }
+  &--danger {
+    color: $color-low;
+  }
+  &--danger:hover {
+    background: $color-low-bg;
+  }
+
+  &:disabled {
+    background: #edf1f0;
+    color: #5f716e;
+    cursor: not-allowed;
+  }
+}
+
+.adm-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  .adm-btn[aria-pressed='true'] {
+    background: $color-sidebar-active;
+    color: #fff;
+  }
+}
+
+.adm-btn:focus-visible,
+.adm-link:focus-visible {
+  outline: 3px solid $color-sidebar-active;
+  outline-offset: 2px;
+}
+
+.adm-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: $color-sidebar-active;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.adm-search {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+  height: 50px;
+  padding: 0 6px 0 $space-md;
+  border: 2px solid transparent;
+  border-radius: 25px;
+  background: $color-sidebar-soft;
+  color: $color-sidebar-text;
+
+  &:focus-within {
+    border-color: $color-sidebar-active;
+    background: #fff;
+  }
+  > mat-icon {
+    flex-shrink: 0;
+    color: $color-sidebar-active;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+    &::placeholder {
+      color: $color-sidebar-muted;
+      opacity: 1;
+    }
+  }
+}
+
+.adm-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  h2 {
+    margin: 0;
+    color: $color-sidebar-text;
+    font-size: 19px;
+    font-weight: $font-weight-title;
+  }
+}
+
+.adm-chip {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 14px;
+  background: $color-sidebar-soft;
+  color: $color-sidebar-active;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--low {
+    background: $color-low-stock-bg;
+    color: $color-low-stock-text;
+  }
+  &--out {
+    background: $color-low-bg;
+    color: $color-low;
+  }
+  &--off {
+    background: #e9eeed;
+    color: #4b5d5a;
+  }
+}
+
+// รูป + ชื่อ + คำอธิบายสั้น
+.adm-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+
+  &__pic {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: $color-sidebar-soft;
+    color: $color-sidebar-active;
+    object-fit: cover;
+  }
+
+  &__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  small {
+    display: block;
+    color: $color-sidebar-muted;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+
+.adm-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: $color-sidebar-text;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid $color-line;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  thead th {
+    border-bottom: 0;
+    background: $color-sidebar-soft;
+    color: #25504a;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    &:first-child {
+      border-radius: 14px 0 0 14px;
+    }
+    &:last-child {
+      border-radius: 0 14px 14px 0;
+    }
+  }
+
+  tbody tr:hover > * {
+    background: #f6faf9;
+  }
+  tfoot td,
+  tfoot th {
+    border-bottom: 0;
+    font-weight: $font-weight-title;
+  }
+
+  .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .acts {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+// บนมือถือใช้รายการแถวแทนตาราง
+.adm-rows {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: $color-sidebar-text;
+  font-variant-numeric: tabular-nums;
+
+  > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 76px;
+    padding: $space-sm 0;
+    border-bottom: 1px solid $color-line;
+  }
+
+  .adm-item {
+    flex: 1;
+  }
+}
+
+.adm-amount {
+  flex-shrink: 0;
+  text-align: right;
+  strong {
+    display: block;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  small {
+    display: block;
+    color: $color-sidebar-muted;
+    font-size: 14px;
+  }
+}
+
+.adm-low {
+  color: $color-low;
+  font-weight: 600;
+}
+
+.adm-empty {
+  margin: 0;
+  padding: $space-xl $space-md;
+  color: $color-sidebar-muted;
+  font-size: 16px;
+  text-align: center;
+}
+
+@media (max-width: $bp-tablet) {
+  .adm-table--wide {
+    display: none;
+  }
+  .adm-rows {
+    display: block;
+  }
+  .adm-search {
+    max-width: none;
+  }
+}
+
+@media print {
+  .adm-table--wide {
+    display: table;
+  }
+  .adm-rows,
+  .adm-search,
+  .adm-seg {
+    display: none;
+  }
+  .main-layout .page-content {
+    max-width: none;
+    padding: 0;
+  }
+}

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@org.springframework.context.annotation.Profile("!htdocs")
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 @Tag(name = "Auth")

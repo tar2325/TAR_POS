@@ -14,7 +14,7 @@ public record ProductRequest(
         @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal price,
         @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal costPrice,
         @NotNull Long categoryId,
-        @Size(max = 500) String imageUrl,
+        @Size(max = 500_000) String imageUrl,
         /** Initial stock when creating. Ignored on update (use the stock endpoints). */
         @Min(0) Integer stock,
         @Min(0) Integer minStock,

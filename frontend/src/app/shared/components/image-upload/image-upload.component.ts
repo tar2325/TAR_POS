@@ -1,8 +1,8 @@
-import { Component, forwardRef, signal } from '@angular/core';
+import { Component, computed, forwardRef, signal } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { readImageFile } from '../../../core/utils/image-file.util';
+import { estimateDataUrlKb, readImageFile } from '../../../core/utils/image-file.util';
 
 @Component({
   selector: 'app-image-upload',
@@ -21,6 +21,8 @@ export class ImageUploadComponent implements ControlValueAccessor {
   protected readonly previewUrl = signal<string | undefined>(undefined);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly isDragging = signal(false);
+  protected readonly processing = signal(false);
+  protected readonly estimatedKb = computed(() => estimateDataUrlKb(this.previewUrl()));
 
   private onChange: (value: string | undefined) => void = () => undefined;
   private onTouched: () => void = () => undefined;
@@ -75,6 +77,7 @@ export class ImageUploadComponent implements ControlValueAccessor {
 
   private async handleFile(file: File): Promise<void> {
     this.errorMessage.set(null);
+    this.processing.set(true);
     try {
       const dataUrl = await readImageFile(file);
       this.previewUrl.set(dataUrl);
@@ -82,6 +85,8 @@ export class ImageUploadComponent implements ControlValueAccessor {
       this.onTouched();
     } catch (error) {
       this.errorMessage.set(error instanceof Error ? error.message : 'อัปโหลดรูปไม่สำเร็จ');
+    } finally {
+      this.processing.set(false);
     }
   }
 }

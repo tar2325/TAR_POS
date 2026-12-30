@@ -61,6 +61,24 @@
         <span>ยอดสุทธิ</span>
         <strong>{{ receipt.summary.total | currency:'THB':'symbol':'1.2-2':'th' }}</strong>
       </div>
+      @if (receipt.paymentMethod) {
+        <div class="receipt__row">
+          <span>วิธีชำระเงิน</span>
+          <span>{{ receipt.paymentMethod === 'TRANSFER' ? 'โอนเงิน / พร้อมเพย์' : 'เงินสด' }}</span>
+        </div>
+      }
+      @if (receipt.receivedAmount != null) {
+        <div class="receipt__row">
+          <span>รับเงิน</span>
+          <span>{{ receipt.receivedAmount | currency:'THB':'symbol':'1.2-2':'th' }}</span>
+        </div>
+      }
+      @if (receipt.changeAmount != null) {
+        <div class="receipt__row">
+          <span>เงินทอน</span>
+          <span>{{ receipt.changeAmount | currency:'THB':'symbol':'1.2-2':'th' }}</span>
+        </div>
+      }
     </div>
 
     <mat-divider />
@@ -68,12 +86,43 @@
     <p class="receipt__thanks">ขอบคุณที่ใช้บริการ</p>
   </div>
 
+  @if (usbStatus()) {
+    <div class="receipt-dialog__usb-status" [class.is-error]="usbError()" role="status">
+      <mat-icon>{{ usbError() ? 'usb_off' : 'usb' }}</mat-icon>
+      <span>{{ usbStatus() }}</span>
+    </div>
+  }
+
   <div class="receipt-dialog__actions no-print">
-    <button mat-stroked-button type="button" (click)="print()">
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="busy() || !printer.status().connected"
+      (click)="sendToXp58('receipt')"
+    >
       <mat-icon>print</mat-icon>
       พิมพ์ใบเสร็จ
     </button>
-    <button mat-flat-button color="primary" type="button" (click)="close()">
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="busy() || !printer.status().connected"
+      (click)="sendToXp58('drawer')"
+    >
+      <mat-icon>point_of_sale</mat-icon>
+      เปิดลิ้นชัก
+    </button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="busy() || !printer.status().connected"
+      (click)="sendToXp58('both')"
+    >
+      <mat-icon>receipt_long</mat-icon>
+      พิมพ์พร้อมเปิดลิ้นชัก
+    </button>
+    <button mat-stroked-button type="button" (click)="close()">
       <mat-icon>check_circle</mat-icon>
       เสร็จสิ้น
     </button>

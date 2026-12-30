@@ -1,0 +1,87 @@
+<div class="printer-dialog">
+  <header class="printer-dialog__header">
+    <div>
+      <div class="printer-dialog__title-row">
+        <h2>ตั้งค่าเครื่องพิมพ์ใบเสร็จ</h2>
+        <span class="printer-dialog__badge">อุปกรณ์จริง</span>
+      </div>
+      <p>รองรับเฉพาะเครื่องพิมพ์ Xprinter XP-58 (USB ตรง) และลิ้นชักเก็บเงินที่ต่อผ่านเครื่องพิมพ์</p>
+    </div>
+    <button mat-icon-button type="button" (click)="close()" aria-label="ปิด">
+      <mat-icon>close</mat-icon>
+    </button>
+  </header>
+
+  <mat-divider />
+
+  <div class="printer-field">
+    <label>เครื่องพิมพ์ Windows / USB ตรง</label>
+    <div class="printer-field__row">
+      <div class="printer-box" [class.is-connected]="printer.status().connected">
+        <mat-icon>{{ printer.status().connected ? 'usb' : 'usb_off' }}</mat-icon>
+        <span>{{ printer.status().name }} • {{ printer.status().port }}</span>
+      </div>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        [disabled]="busy()"
+        (click)="scan()"
+      >
+        ค้นหาอีกครั้ง
+      </button>
+    </div>
+  </div>
+
+  <div class="printer-field">
+    <label>ความกว้างกระดาษ</label>
+    <div class="printer-box printer-box--readonly">
+      <span>58 มม. (384 จุด)</span>
+    </div>
+  </div>
+
+  <div class="printer-actions">
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="busy() || !printer.status().connected"
+      (click)="runJob('receipt')"
+    >
+      <mat-icon>print</mat-icon>
+      พิมพ์บิลทดสอบ
+    </button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="busy() || !printer.status().connected"
+      (click)="runJob('drawer')"
+    >
+      <mat-icon>point_of_sale</mat-icon>
+      เปิดลิ้นชัก
+    </button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="busy() || !printer.status().connected"
+      (click)="runJob('both')"
+    >
+      <mat-icon>receipt_long</mat-icon>
+      พิมพ์พร้อมเปิดลิ้นชัก
+    </button>
+  </div>
+
+  <div class="printer-status" [class.is-error]="statusError()" role="status" aria-live="polite">
+    {{ statusText() }}
+  </div>
+
+  <p class="printer-note">
+    ปุ่มชำระเงินจะยังไม่สั่งอุปกรณ์จนกว่าจะยืนยันการพิมพ์หรือเปิดลิ้นชักที่หน้าใบเสร็จ
+  </p>
+
+  <footer class="printer-dialog__footer">
+    <button mat-stroked-button type="button" (click)="close()">← กลับหน้าขาย</button>
+  </footer>
+</div>

@@ -194,6 +194,9 @@ export function buildReceiptPrintHtml(
         <div class="receipt__row"><span>ส่วนลด</span><span>${fmt(receipt.summary.discount)}</span></div>
         <div class="receipt__row"><span>ภาษี</span><span>${fmt(receipt.summary.tax)}</span></div>
         <div class="receipt__total"><span>ยอดสุทธิ</span><strong>${fmt(receipt.summary.total)}</strong></div>
+        ${receipt.paymentMethod ? `<div class="receipt__row"><span>วิธีชำระเงิน</span><span>${receipt.paymentMethod === 'TRANSFER' ? 'โอนเงิน / พร้อมเพย์' : 'เงินสด'}</span></div>` : ''}
+        ${receipt.receivedAmount != null ? `<div class="receipt__row"><span>รับเงิน</span><span>${fmt(receipt.receivedAmount)}</span></div>` : ''}
+        ${receipt.changeAmount != null ? `<div class="receipt__row"><span>เงินทอน</span><span>${fmt(receipt.changeAmount)}</span></div>` : ''}
       </div>
       <hr />
       <p class="receipt__thanks">ขอบคุณที่ใช้บริการ</p>

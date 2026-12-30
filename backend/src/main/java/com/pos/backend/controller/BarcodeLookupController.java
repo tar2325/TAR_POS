@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@org.springframework.context.annotation.Profile("!htdocs")
 @RequestMapping("/lookup")
 @RequiredArgsConstructor
 @Tag(name = "Barcode Lookup", description = "Online & Local barcode search and metadata suggestion")

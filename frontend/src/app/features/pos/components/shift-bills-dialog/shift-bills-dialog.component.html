@@ -1,0 +1,74 @@
+<div class="shift-bills">
+  <header class="shift-bills__header">
+    <div>
+      <h2>บิลในกะ #{{ data.shift.id }}</h2>
+      <p>
+        เปิดเมื่อ {{ data.shift.openedAt | date:'dd/MM/yyyy HH:mm':'':'th' }}
+        • เงินสด {{ data.shift.cash | currency:'THB':'symbol':'1.2-2':'th' }}
+        • โอน {{ data.shift.transfer | currency:'THB':'symbol':'1.2-2':'th' }}
+      </p>
+    </div>
+    <button mat-icon-button type="button" (click)="close()" aria-label="ปิด">
+      <mat-icon>close</mat-icon>
+    </button>
+  </header>
+
+  <mat-divider />
+
+  <div class="shift-bills__list">
+    @if (loading()) {
+      <div class="shift-bills__empty">กำลังโหลดรายการบิล...</div>
+    } @else if (orders().length === 0) {
+      <div class="shift-bills__empty">
+        <mat-icon>receipt_long</mat-icon>
+        <p>ยังไม่มีบิลขายในกะนี้</p>
+      </div>
+    } @else {
+      @for (order of orders(); track order.receiptNo) {
+        <article class="bill-row" [class.is-refunded]="order.refunded">
+          <div class="bill-row__info">
+            <div class="bill-row__top">
+              <strong>{{ order.receiptNo }}</strong>
+              <span class="bill-row__badge" [class.is-transfer]="order.paymentMethod === 'TRANSFER'">
+                {{ order.paymentMethod === 'TRANSFER' ? 'โอนเงิน' : 'เงินสด' }}
+              </span>
+              @if (order.refunded) {
+                <span class="bill-row__badge bill-row__badge--refunded">คืนบิลแล้ว</span>
+              }
+            </div>
+            <div class="bill-row__meta">
+              <span>{{ order.createdAt | date:'HH:mm:ss':'':'th' }}</span>
+              <span>• {{ order.itemCount }} ชิ้น</span>
+            </div>
+          </div>
+
+          <div class="bill-row__right">
+            <strong class="bill-row__total">
+              {{ order.total | currency:'THB':'symbol':'1.2-2':'th' }}
+            </strong>
+            <div class="bill-row__actions">
+              <button mat-stroked-button type="button" (click)="reprint(order)">
+                <mat-icon>print</mat-icon>
+                ใบเสร็จ
+              </button>
+              <button
+                mat-stroked-button
+                class="btn-danger"
+                type="button"
+                [disabled]="order.refunded || refundingReceipt() === order.receiptNo"
+                (click)="refund(order)"
+              >
+                <mat-icon>undo</mat-icon>
+                คืนบิล
+              </button>
+            </div>
+          </div>
+        </article>
+      }
+    }
+  </div>
+
+  <footer class="shift-bills__footer">
+    <button mat-flat-button color="primary" type="button" (click)="close()">ปิดหน้าต่าง</button>
+  </footer>
+</div>

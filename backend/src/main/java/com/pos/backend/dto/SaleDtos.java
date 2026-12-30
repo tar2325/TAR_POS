@@ -24,6 +24,7 @@ public final class SaleDtos {
     }
 
     public record CreateSaleRequest(
+            @NotNull Long shiftId,
             String receiptNo,
             String cashierName,
             String paymentMethod,
@@ -32,6 +33,11 @@ public final class SaleDtos {
             BigDecimal discount,
             BigDecimal tax,
             @NotEmpty @Valid List<CreateSaleItemRequest> items
+    ) {
+    }
+
+    public record RefundSaleRequest(
+            @NotNull Long shiftId
     ) {
     }
 
@@ -69,6 +75,7 @@ public final class SaleDtos {
 
     public record SaleOrderResponse(
             String id,
+            Long shiftId,
             String receiptNo,
             String createdAt,
             String cashierName,
@@ -83,18 +90,25 @@ public final class SaleDtos {
             BigDecimal totalCost,
             BigDecimal grossProfit,
             BigDecimal profitMarginPercent,
+            Boolean refunded,
+            String refundedAt,
+            String refundedBy,
             List<SaleItemResponse> items
     ) {
         public static SaleOrderResponse from(SaleOrder order) {
             String isoDate = order.getCreatedAt() != null
                     ? order.getCreatedAt().format(DateTimeFormatter.ISO_DATE_TIME)
                     : "";
+            String refundedIso = order.getRefundedAt() != null
+                    ? order.getRefundedAt().format(DateTimeFormatter.ISO_DATE_TIME)
+                    : null;
             List<SaleItemResponse> itemResponses = order.getItems() != null
                     ? order.getItems().stream().map(SaleItemResponse::from).toList()
                     : List.of();
 
             return new SaleOrderResponse(
                     order.getReceiptNo(),
+                    order.getShiftId(),
                     order.getReceiptNo(),
                     isoDate,
                     order.getCashierName(),
@@ -109,6 +123,9 @@ public final class SaleDtos {
                     order.getTotalCost(),
                     order.getGrossProfit(),
                     order.getProfitMarginPercent(),
+                    Boolean.TRUE.equals(order.getRefunded()),
+                    refundedIso,
+                    order.getRefundedBy(),
                     itemResponses
             );
         }

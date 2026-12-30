@@ -1,52 +1,54 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatTableModule } from '@angular/material/table';
-import { MatTabsModule } from '@angular/material/tabs';
 import { AuthService } from '../../../core/services/auth.service';
 import { ProductStoreService } from '../../../core/services/product-store.service';
+import { getProductImageUrl } from '../../../core/utils/product-image.util';
+import { StockMovementType } from '../../../models/inventory.model';
 import { Product } from '../../../models/product.model';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { InventoryAdjustDialogComponent } from '../inventory-adjust-dialog/inventory-adjust-dialog.component';
 
+const MOVEMENT_LABELS: Record<StockMovementType, string> = {
+  RECEIVE: 'รับเข้า',
+  ADJUST: 'ปรับปรุง',
+  POS_MANUAL: 'ปรับจากหน้าขาย',
+  SALE: 'ขาย',
+  REFUND: 'คืนสินค้า',
+};
+
 @Component({
   selector: 'app-inventory-list',
   imports: [
-    DatePipe, FormsModule, PageHeaderComponent,
-    MatTableModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
-    MatTabsModule, MatDialogModule,
+    DatePipe,
+    NgTemplateOutlet,
+    FormsModule,
+    PageHeaderComponent,
+    MatIconModule,
+    MatDialogModule,
   ],
   templateUrl: './inventory-list.component.html',
   styleUrl: './inventory-list.component.scss',
 })
-export class InventoryListComponent implements OnInit {
+export class InventoryListComponent {
   private readonly store = inject(ProductStoreService);
   private readonly authService = inject(AuthService);
   private readonly dialog = inject(MatDialog);
 
-  protected readonly breadcrumbs = [
-    { label: 'แดชบอร์ด', route: '/dashboard' },
-    { label: 'สต็อกสินค้า' },
-  ];
-  protected readonly products = signal<Product[]>([]);
+  protected readonly view = signal<'stock' | 'history'>('stock');
   protected readonly searchQuery = signal('');
-  protected readonly stockColumns = ['barcode', 'name', 'stock', 'minStock', 'status', 'actions'];
-  protected readonly movementColumns = ['createdAt', 'productName', 'type', 'quantity', 'stockAfter', 'createdBy'];
+  /** ของหมดขึ้นก่อน ตามด้วยใกล้หมด ที่เหลือเรียงตามเดิม */
+  protected readonly products = computed(() =>
+    [...this.store.search(this.searchQuery())].sort((a, b) => this.urgency(a) - this.urgency(b)),
+  );
+  protected readonly imageOf = getProductImageUrl;
   protected readonly movements = this.store.movementList;
   protected readonly canAdjust = computed(() => this.authService.hasRole(['ADMIN', 'MANAGER']));
 
-  ngOnInit(): void {
-    this.loadProducts();
-  }
-
-  onSearch(query: string): void {
-    this.searchQuery.set(query);
-    this.loadProducts();
+  movementLabel(type: StockMovementType): string {
+    return MOVEMENT_LABELS[type] ?? type;
   }
 
   isLowStock(product: Product): boolean {
@@ -54,16 +56,14 @@ export class InventoryListComponent implements OnInit {
   }
 
   openAdjust(product: Product): void {
-    const ref = this.dialog.open(InventoryAdjustDialogComponent, {
+    this.dialog.open(InventoryAdjustDialogComponent, {
       width: '420px',
       data: { product },
     });
-    ref.afterClosed().subscribe((ok) => {
-      if (ok) this.loadProducts();
-    });
   }
 
-  private loadProducts(): void {
-    this.products.set(this.store.search(this.searchQuery()));
+  private urgency(product: Product): number {
+    if (product.stock <= 0) return 0;
+    return this.isLowStock(product) ? 1 : 2;
   }
 }

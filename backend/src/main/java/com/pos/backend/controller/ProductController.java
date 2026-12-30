@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@org.springframework.context.annotation.Profile("!htdocs")
 @RequestMapping("/products")
 @RequiredArgsConstructor
 @Tag(name = "Products", description = "Product management endpoints for POS inventory")

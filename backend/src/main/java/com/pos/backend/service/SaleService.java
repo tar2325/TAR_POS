@@ -30,6 +30,7 @@ public class SaleService {
     private final SaleOrderRepository saleOrderRepository;
     private final ProductRepository productRepository;
     private final StockService stockService;
+    private final ShiftService shifts;
 
     @Transactional
     public SaleDtos.SaleOrderResponse checkout(SaleDtos.CreateSaleRequest req, String username) {
@@ -37,8 +38,9 @@ public class SaleService {
                 ? req.receiptNo().trim()
                 : "RCP-" + System.currentTimeMillis();
 
-        if (saleOrderRepository.existsByReceiptNo(receiptNo)) {
-            receiptNo = receiptNo + "-" + UUID.randomUUID().toString().substring(0, 4);
+        shifts.requireOpen(username, req.shiftId());
+        if (saleOrderRepository.findByReceiptNo(receiptNo).isPresent()) {
+            throw new BusinessException("เลขบิลซ้ำ ตรวจสอบประวัติการขายก่อนทำรายการใหม่");
         }
 
         String cashier = (req.cashierName() != null && !req.cashierName().isBlank())
@@ -53,6 +55,7 @@ public class SaleService {
         BigDecimal tax = req.tax() != null ? req.tax() : BigDecimal.ZERO;
 
         SaleOrder order = SaleOrder.builder()
+                .shiftId(req.shiftId())
                 .receiptNo(receiptNo)
                 .cashierName(cashier)
                 .createdBy(username)
@@ -69,7 +72,7 @@ public class SaleService {
         int totalItemCount = 0;
 
         for (SaleDtos.CreateSaleItemRequest itemReq : req.items()) {
-            Product product = productRepository.findById(itemReq.productId())
+            Product product = productRepository.findByIdForUpdate(itemReq.productId())
                     .orElseThrow(() -> new NotFoundException("ไม่พบสินค้า id: " + itemReq.productId()));
 
             if (!Boolean.TRUE.equals(product.getActive())) {
@@ -90,7 +93,9 @@ public class SaleService {
                     username
             );
 
-            BigDecimal price = itemReq.price() != null ? itemReq.price() : product.getPrice();
+            BigDecimal price = product.getPrice();
+            if (itemReq.price() != null && price.compareTo(itemReq.price()) != 0)
+                throw new BusinessException("ราคาสินค้าเปลี่ยน กรุณาตรวจสอบตะกร้าอีกครั้ง");
             BigDecimal costPrice = product.getCostPrice() != null ? product.getCostPrice() : BigDecimal.ZERO;
 
             BigDecimal lineCost = costPrice.multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
@@ -130,6 +135,17 @@ public class SaleService {
                 ? grossProfit.divide(total, 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100)).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
+        if (discount.signum()<0 || discount.compareTo(subtotal)>0 || tax.signum()<0
+                || discount.scale()>2 || tax.scale()>2)
+            throw new BusinessException("ส่วนลดหรือภาษีไม่ถูกต้อง");
+        if (!Set.of("CASH","TRANSFER").contains(paymentMethod))
+            throw new BusinessException("วิธีชำระเงินไม่ถูกต้อง");
+        BigDecimal received = req.receivedAmount();
+        if ("TRANSFER".equals(paymentMethod)) received = total;
+        if (received == null || received.scale()>2 || received.compareTo(total)<0)
+            throw new BusinessException("จำนวนเงินที่รับไม่ถูกต้อง");
+        order.setReceivedAmount(received);
+        order.setChangeAmount(received.subtract(total));
         order.setItemCount(totalItemCount);
         order.setSubtotal(subtotal);
         order.setTotal(total);
@@ -148,6 +164,44 @@ public class SaleService {
         return saleOrderRepository.findAllWithItems(page).stream()
                 .map(SaleDtos.SaleOrderResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SaleDtos.SaleOrderResponse> listByShift(Long shiftId) {
+        return saleOrderRepository.findByShiftIdWithItems(shiftId).stream()
+                .map(SaleDtos.SaleOrderResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public SaleDtos.SaleOrderResponse refund(String receiptNo, Long shiftId, String username) {
+        shifts.requireOpen(username, shiftId);
+
+        SaleOrder order = saleOrderRepository.findByReceiptNoWithItems(receiptNo)
+                .orElseThrow(() -> new NotFoundException("ไม่พบใบเสร็จเลขที่: " + receiptNo));
+
+        if (Boolean.TRUE.equals(order.getRefunded())) {
+            throw new BusinessException("บิลนี้ถูกคืนไปแล้ว");
+        }
+
+        for (SaleItem item : order.getItems()) {
+            stockService.apply(
+                    item.getProduct().getId(),
+                    item.getQuantity(),
+                    StockMovementType.REFUND,
+                    "คืนสินค้า บิล " + receiptNo,
+                    username
+            );
+        }
+
+        order.setRefunded(true);
+        order.setRefundedAt(LocalDateTime.now());
+        order.setRefundedBy(username);
+        order.setRefundShiftId(shiftId);
+
+        SaleOrder saved = saleOrderRepository.save(order);
+        log.info("Sale refunded: receiptNo={}, shiftId={}, by={}", receiptNo, shiftId, username);
+        return SaleDtos.SaleOrderResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -198,6 +252,9 @@ public class SaleService {
         }
 
         List<SaleOrder> orders = saleOrderRepository.findByCreatedAtBetweenWithItems(start, end);
+        List<SaleOrder> activeOrders = orders.stream()
+                .filter(o -> !Boolean.TRUE.equals(o.getRefunded()))
+                .toList();
 
         BigDecimal totalRevenue = BigDecimal.ZERO;
         BigDecimal totalCost = BigDecimal.ZERO;
@@ -205,7 +262,7 @@ public class SaleService {
 
         Map<Long, ProductSummaryAccumulator> productMap = new LinkedHashMap<>();
 
-        for (SaleOrder order : orders) {
+        for (SaleOrder order : activeOrders) {
             totalRevenue = totalRevenue.add(order.getTotal());
             totalCost = totalCost.add(order.getTotalCost());
 
@@ -243,7 +300,7 @@ public class SaleService {
 
         return new SaleDtos.DailySalesSummaryResponse(
                 dateLabel,
-                orders.size(),
+                activeOrders.size(),
                 totalItemsSold,
                 totalRevenue.setScale(2, RoundingMode.HALF_UP),
                 totalCost.setScale(2, RoundingMode.HALF_UP),

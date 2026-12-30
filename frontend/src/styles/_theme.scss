@@ -1,0 +1,65 @@
+@use '@angular/material' as mat;
+@use 'styles/tokens' as *;
+
+// สีและขนาดของ Angular Material ให้ตรงกับดีไซน์ของแอป
+html {
+  --mat-sys-primary: #{$color-primary};
+  --mat-sys-on-primary: #fff;
+  --mat-sys-primary-container: #{$color-sidebar-soft};
+  --mat-sys-on-primary-container: #{$color-primary};
+  --mat-sys-secondary-container: #{$color-sidebar-tint};
+  --mat-sys-on-secondary-container: #{$color-text};
+  --mat-sys-surface: #fff;
+  --mat-sys-surface-container-low: #fff;
+  --mat-sys-surface-container: #fff;
+  --mat-sys-surface-container-high: #fff;
+  --mat-sys-surface-container-highest: #{$color-sidebar-tint};
+  --mat-sys-on-surface: #{$color-text};
+  --mat-sys-on-surface-variant: #{$color-text-muted};
+  --mat-sys-outline: #{$color-text-muted};
+  --mat-sys-outline-variant: #{$color-border};
+  --mat-sys-error: #{$color-danger};
+  accent-color: $color-primary;
+
+  @include mat.button-overrides(
+    (
+      filled-container-height: 46px,
+      outlined-container-height: 46px,
+      text-container-height: 46px,
+      filled-label-text-size: 15px,
+      outlined-label-text-size: 15px,
+      text-label-text-size: 15px,
+      filled-label-text-weight: 600,
+      outlined-label-text-weight: 600,
+      text-label-text-weight: 600,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      outlined-container-shape: 14px,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-color: #fff,
+      container-shape: 24px,
+      subhead-color: $color-text,
+      subhead-size: 20px,
+      subhead-weight: 600,
+      supporting-text-color: $color-text,
+      supporting-text-size: 16px,
+      supporting-text-tracking: 0,
+    )
+  );
+}
+
+strong,
+b {
+  font-weight: 600;
+}
+
+// ปุ่มที่ทำแล้วย้อนยาก เช่น คืนบิล ปิดกะ ลบรูป
+.btn-danger.mat-mdc-button-base {
+  --mat-button-outlined-label-text-color: #{$color-danger};
+  --mat-button-filled-container-color: #{$color-danger};
+}

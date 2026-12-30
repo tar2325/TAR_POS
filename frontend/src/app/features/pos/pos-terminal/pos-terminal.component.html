@@ -1,168 +1,170 @@
-<div class="pos-terminal">
-
-  <header class="pos-terminal__header">
-    <div class="pos-terminal__header-left">
-      <a routerLink="/dashboard" mat-icon-button class="pos-terminal__back" aria-label="กลับ">
-        <mat-icon>arrow_back</mat-icon>
-      </a>
-
-      <div class="pos-terminal__brand">
-        <mat-icon class="pos-terminal__brand-icon">storefront</mat-icon>
-        <div class="pos-terminal__brand-text">
-          <span class="pos-terminal__brand-title">ขายหน้าร้าน</span>
-          <span class="pos-terminal__brand-sub">{{ cashierName() }}</span>
-        </div>
-      </div>
+<div class="pos">
+  <header class="pos__header">
+    <a routerLink="/dashboard" class="pos__back" aria-label="กลับหน้าหลัก">
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <div class="pos__title">
+      <h1>ขายหน้าร้าน</h1>
+      <span>
+        {{ cashierName() }}
+        @if (currentShift(); as shift) {
+          กะ #{{ shift.id }}
+        }
+        {{ now() | date: 'HH:mm' : '' : 'th' }} น.
+      </span>
     </div>
 
-    <div class="pos-terminal__search">
-      <app-barcode-input (scan)="onBarcodeScanned($event)" />
-    </div>
+    <app-barcode-input
+      class="pos__search"
+      (query)="query.set($event)"
+      (scan)="onBarcodeScanned($event)"
+    />
 
-    <div class="pos-terminal__header-right">
-      <div class="pos-terminal__clock">
-        <mat-icon>schedule</mat-icon>
-        <span>{{ now() | date:'HH:mm':'':'th' }}</span>
-      </div>
+    <div class="pos__tools">
+      <button
+        type="button"
+        class="adm-btn"
+        aria-label="เครื่องพิมพ์"
+        title="ตั้งค่าเครื่องพิมพ์และลิ้นชัก"
+        (click)="openPrinterSettingsDialog()"
+      >
+        <mat-icon>print</mat-icon>
+        <span>เครื่องพิมพ์</span>
+      </button>
+      @if (currentShift(); as shift) {
+        <button
+          type="button"
+          class="adm-btn"
+          [attr.aria-label]="'บิลในกะ ' + shift.bills"
+          title="ดูบิลในกะ หรือคืนบิล"
+          (click)="openShiftBillsDialog()"
+        >
+          <mat-icon>receipt_long</mat-icon>
+          <span>บิลในกะ {{ shift.bills }}</span>
+        </button>
+        <button
+          type="button"
+          class="adm-btn"
+          aria-label="ปิดกะ"
+          title="สรุปยอดและปิดกะ"
+          (click)="closeShiftDialog()"
+        >
+          <mat-icon>lock</mat-icon>
+          <span>ปิดกะ</span>
+        </button>
+      }
     </div>
   </header>
 
-  <!-- Mobile Segmented View Switcher -->
-  <nav class="pos-mobile-nav" aria-label="สลับหน้าจอสินค้าและตะกร้า">
+  @if (!shiftLoading() && !currentShift()) {
+    <div class="pos__notice" role="alert">
+      <p>
+        <strong>ยังไม่ได้เปิดกะ</strong>
+        เปิดกะและใส่เงินทอนตั้งต้นก่อนเริ่มขาย
+      </p>
+      <button type="button" class="adm-btn adm-btn--main" (click)="openShiftDialog()">
+        <mat-icon>lock_open</mat-icon>
+        เปิดกะ
+      </button>
+    </div>
+  }
+
+  <nav class="pos__cats" aria-label="หมวดสินค้า">
     <button
       type="button"
-      class="pos-mobile-nav__tab"
-      [class.pos-mobile-nav__tab--active]="mobileView() === 'products'"
-      (click)="setMobileView('products')"
+      class="adm-btn"
+      [attr.aria-pressed]="selectedCategory() === 'all'"
+      (click)="selectCategory('all')"
     >
-      <mat-icon>grid_view</mat-icon>
-      <span>เลือกสินค้า ({{ filteredProducts().length }})</span>
+      ทั้งหมด
     </button>
-    <button
-      type="button"
-      class="pos-mobile-nav__tab"
-      [class.pos-mobile-nav__tab--active]="mobileView() === 'cart'"
-      (click)="setMobileView('cart')"
-    >
-      <mat-icon>shopping_cart</mat-icon>
-      <span>ตะกร้า</span>
-      @if (summary().itemCount > 0) {
-        <span class="pos-mobile-nav__badge">{{ summary().itemCount }}</span>
-      }
-    </button>
+    @for (category of categories(); track category.id) {
+      <button
+        type="button"
+        class="adm-btn"
+        [attr.aria-pressed]="selectedCategory() === category.id"
+        (click)="selectCategory(category.id)"
+      >
+        {{ category.name }}
+      </button>
+    }
   </nav>
 
-  <div class="pos-terminal__body">
-    <section class="pos-terminal__products" [class.is-mobile-hidden]="mobileView() !== 'products'">
-      <div class="pos-terminal__section-head">
-        <h3>สินค้า</h3>
-        <span class="pos-terminal__badge">{{ filteredProducts().length }} รายการ</span>
-      </div>
-
-      <nav class="category-tabs" aria-label="หมวดสินค้า">
-        <button
-          type="button"
-          class="category-tab"
-          [class.category-tab--active]="selectedCategory() === 'all'"
-          (click)="selectCategory('all')"
-        >
-          <mat-icon>apps</mat-icon>
-          <span>ทั้งหมด</span>
+  <main class="pos__products">
+    @for (product of filteredProducts(); track product.id) {
+      @let quantity = quantityOf(product.id);
+      <div class="product-card" [class.is-out]="product.stock <= 0">
+        <button type="button" class="product-card__main" (click)="onProductClick(product)">
+          @if (showProductImage(product)) {
+            <img
+              class="product-card__pic"
+              [src]="productImage(product)"
+              alt=""
+              loading="lazy"
+              (error)="onImageError(product.id)"
+            />
+          } @else {
+            <span class="product-card__pic">
+              <mat-icon>{{ categoryIcon(product.categoryId) }}</mat-icon>
+            </span>
+          }
+          <span class="product-card__text">
+            <span class="product-card__name">{{ product.name }}</span>
+            <span class="product-card__meta">
+              @if (product.price > 0) {
+                <strong>{{ product.price | currency: 'THB' : 'symbol' : '1.0-2' : 'th' }}</strong>
+              } @else {
+                <span class="is-low">ยังไม่ตั้งราคา</span>
+              }
+              @if (product.stock <= 0) {
+                <span class="is-low">หมด</span>
+              } @else if (product.stock <= product.minStock) {
+                <span class="is-low">ใกล้หมด {{ product.stock }}</span>
+              } @else {
+                <span>เหลือ {{ product.stock }}</span>
+              }
+            </span>
+          </span>
         </button>
-
-        @for (category of categories(); track category.id) {
+        <div class="product-card__step">
+          @if (quantity > 0) {
+            <button
+              type="button"
+              class="product-card__btn"
+              [attr.aria-label]="'ลด ' + product.name"
+              (click)="onDecrease(product.id)"
+            >
+              <mat-icon>remove</mat-icon>
+            </button>
+            <span class="product-card__qty">{{ quantity }}</span>
+          }
           <button
             type="button"
-            class="category-tab"
-            [class.category-tab--active]="selectedCategory() === category.id"
-            (click)="selectCategory(category.id)"
+            class="product-card__btn product-card__btn--add"
+            [attr.aria-label]="'เพิ่ม ' + product.name"
+            (click)="onProductClick(product)"
           >
-            <mat-icon>{{ category.icon }}</mat-icon>
-            <span>{{ category.name }}</span>
+            <mat-icon>add</mat-icon>
           </button>
-        }
-      </nav>
-
-      @if (filteredProducts().length === 0) {
-        <div class="pos-terminal__empty">
-          <mat-icon>inventory_2</mat-icon>
-          <p>ไม่มีสินค้าในหมวดนี้</p>
         </div>
-      } @else {
-        <div class="product-grid">
-          @for (product of filteredProducts(); track product.id) {
-            <button type="button" class="product-card" (click)="onProductClick(product)">
-              <div class="product-card__media">
-                @if (showProductImage(product)) {
-                  <img
-                    class="product-card__image"
-                    [src]="productImage(product)"
-                    [alt]="product.name"
-                    loading="lazy"
-                    (error)="onImageError(product.id)"
-                  />
-                } @else {
-                  <div class="product-card__fallback">
-                    <mat-icon>{{ categoryIcon(product.categoryId) }}</mat-icon>
-                  </div>
-                }
-                @if (product.stock <= 0) {
-                  <span class="product-card__ribbon product-card__ribbon--out">หมด</span>
-                } @else if (product.stock <= product.minStock) {
-                  <span class="product-card__ribbon product-card__ribbon--low">ใกล้หมด</span>
-                }
-              </div>
-              <div class="product-card__body">
-                <span class="product-card__category">{{ categoryName(product.categoryId) }}</span>
-                <strong class="product-card__name">{{ product.name }}</strong>
-                @if (product.price > 0) {
-                  <span class="product-card__price">
-                    {{ product.price | currency: 'THB' : 'symbol' : '1.2-2' : 'th' }}
-                  </span>
-                } @else {
-                  <span class="product-card__price product-card__price--pending">ยังไม่ตั้งราคา</span>
-                }
-                <span class="product-card__meta">
-                  <span class="product-card__stock">{{ product.stock <= 0 ? 'สต็อก 0' : 'คงเหลือ ' + product.stock }}</span>
-                  <span class="product-card__barcode">{{ product.barcode }}</span>
-                </span>
-              </div>
-            </button>
-          }
-        </div>
-      }
+      </div>
+    } @empty {
+      <p class="pos__empty">
+        {{
+          query().trim() ? 'ไม่พบสินค้า ลองพิมพ์คำอื่นหรือรหัสสินค้า' : 'ยังไม่มีสินค้าในหมวดนี้'
+        }}
+      </p>
+    }
+  </main>
 
-      @if (summary().itemCount > 0) {
-        <div class="pos-floating-bar-wrap">
-          <div class="pos-floating-bar" (click)="setMobileView('cart')">
-            <div class="pos-floating-bar__left">
-              <span class="pos-floating-bar__count">{{ summary().itemCount }}</span>
-              <div class="pos-floating-bar__info">
-                <span class="pos-floating-bar__label">ยอดชำระสุทธิ</span>
-                <strong class="pos-floating-bar__total">
-                  {{ summary().total | currency: 'THB' : 'symbol' : '1.2-2' : 'th' }}
-                </strong>
-              </div>
-            </div>
-            <div class="pos-floating-bar__btn">
-              <span>ดูตะกร้า / คิดเงิน</span>
-              <mat-icon>arrow_forward</mat-icon>
-            </div>
-          </div>
-        </div>
-      }
-    </section>
-
-    <aside class="pos-terminal__cart" [class.is-mobile-hidden]="mobileView() !== 'cart'">
-      <app-cart-panel
-        [items]="cartItems()"
-        [summary]="summary()"
-        (increase)="onIncrease($event)"
-        (decrease)="onDecrease($event)"
-        (remove)="onRemove($event)"
-        (clear)="onClear()"
-        (checkout)="onCheckout()"
-      />
-    </aside>
-  </div>
+  <app-cart-panel
+    class="pos__cart"
+    [items]="cartItems()"
+    [summary]="summary()"
+    (increase)="onIncrease($event)"
+    (decrease)="onDecrease($event)"
+    (remove)="onRemove($event)"
+    (clear)="onClear()"
+    (checkout)="onCheckout()"
+  />
 </div>

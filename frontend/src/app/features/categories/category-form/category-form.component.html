@@ -9,7 +9,8 @@
 
       <mat-form-field appearance="outline">
         <mat-label>ไอคอน</mat-label>
-        <mat-select formControlName="icon">
+        <mat-select #icon formControlName="icon">
+          <mat-select-trigger>{{ icon.triggerValue.replace(icon.value, '') }}</mat-select-trigger>
           @for (option of iconOptions; track option.value) {
             <mat-option [value]="option.value">
               <span class="icon-option">

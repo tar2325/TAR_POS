@@ -7,7 +7,7 @@ spring:
   application:
     name: pos-backend
   profiles:
-    active: dev
+    active: htdocs
 
 # Springdoc OpenAPI / Swagger Configuration
 springdoc:

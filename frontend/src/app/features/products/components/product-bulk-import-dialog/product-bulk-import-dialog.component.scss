@@ -6,7 +6,9 @@ h2[mat-dialog-title] {
   gap: $space-sm;
   margin: 0;
 
-  mat-icon { color: $color-primary; }
+  mat-icon {
+    color: $color-primary;
+  }
 }
 
 .bulk-import {
@@ -33,10 +35,12 @@ h2[mat-dialog-title] {
 
     p {
       margin: 0 0 4px;
-      font-size: 13px;
+      font-size: 14px;
       color: $color-danger;
 
-      &:last-child { margin-bottom: 0; }
+      &:last-child {
+        margin-bottom: 0;
+      }
     }
   }
 }

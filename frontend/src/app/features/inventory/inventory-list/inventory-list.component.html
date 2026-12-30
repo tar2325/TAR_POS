@@ -1,89 +1,182 @@
-<app-page-header title="สต็อกสินค้า" [breadcrumbs]="breadcrumbs" />
-<div class="page-content">
-  <mat-tab-group>
-    <mat-tab label="รายการสต็อก">
-      <div class="tab-body">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>ค้นหาสินค้า</mat-label>
-          <mat-icon matPrefix>search</mat-icon>
-          <input matInput [ngModel]="searchQuery()" (ngModelChange)="onSearch($event)" />
-        </mat-form-field>
-        <div class="table-wrap">
-          <table mat-table [dataSource]="products()">
-            <ng-container matColumnDef="barcode"><th mat-header-cell *matHeaderCellDef>บาร์โค้ด</th><td mat-cell *matCellDef="let p">{{ p.barcode }}</td></ng-container>
-            <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>ชื่อ</th><td mat-cell *matCellDef="let p">{{ p.name }}</td></ng-container>
-            <ng-container matColumnDef="stock"><th mat-header-cell *matHeaderCellDef>คงเหลือ</th><td mat-cell *matCellDef="let p" class="u-text-right" [class.low]="isLowStock(p)">{{ p.stock }}</td></ng-container>
-            <ng-container matColumnDef="minStock"><th mat-header-cell *matHeaderCellDef>ขั้นต่ำ</th><td mat-cell *matCellDef="let p" class="u-text-right">{{ p.minStock }}</td></ng-container>
-            <ng-container matColumnDef="status">
-              <th mat-header-cell *matHeaderCellDef>สถานะ</th>
-              <td mat-cell *matCellDef="let p">
-                @if (p.stock <= 0) { <span class="badge badge--danger">หมด</span> }
-                @else if (isLowStock(p)) { <span class="badge badge--warn">ใกล้หมด</span> }
-                @else { <span class="badge badge--ok">ปกติ</span> }
-              </td>
-            </ng-container>
-            <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef>จัดการ</th>
-              <td mat-cell *matCellDef="let p">
-                @if (canAdjust()) {
-                  <button mat-stroked-button type="button" (click)="openAdjust(p)">
-                    <mat-icon>add_circle</mat-icon> ปรับสต็อก
-                  </button>
-                }
-              </td>
-            </ng-container>
-            <tr mat-header-row *matHeaderRowDef="stockColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: stockColumns"></tr>
-          </table>
-        </div>
+<ng-template #status let-p>
+  @if (p.stock <= 0) {
+    <span class="adm-chip adm-chip--out">หมด</span>
+  } @else if (isLowStock(p)) {
+    <span class="adm-chip adm-chip--low">ใกล้หมด</span>
+  } @else {
+    <span class="adm-chip">ปกติ</span>
+  }
+</ng-template>
 
-        <!-- Mobile Cards for Stock Items (Visible on <= 640px) -->
-        <div class="mobile-stock-list">
+<app-page-header title="สต็อกสินค้า" />
+
+<div class="page-content">
+  <div class="toolbar">
+    <div class="adm-seg" role="group" aria-label="มุมมองสต็อก">
+      <button
+        type="button"
+        class="adm-btn"
+        [attr.aria-pressed]="view() === 'stock'"
+        (click)="view.set('stock')"
+      >
+        รายการสต็อก
+      </button>
+      <button
+        type="button"
+        class="adm-btn"
+        [attr.aria-pressed]="view() === 'history'"
+        (click)="view.set('history')"
+      >
+        ประวัติการเคลื่อนไหว
+      </button>
+    </div>
+    @if (view() === 'stock') {
+      <label class="adm-search">
+        <mat-icon>search</mat-icon>
+        <input
+          type="search"
+          aria-label="ค้นหาสินค้า"
+          placeholder="ค้นหาตามชื่อ รหัส หรือบาร์โค้ด"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </label>
+    }
+  </div>
+
+  @if (view() === 'stock') {
+    @if (products().length === 0) {
+      <p class="adm-empty">ไม่พบสินค้า</p>
+    } @else {
+      <table class="adm-table adm-table--wide">
+        <thead>
+          <tr>
+            <th scope="col">สินค้า</th>
+            <th scope="col">บาร์โค้ด</th>
+            <th scope="col" class="num">คงเหลือ</th>
+            <th scope="col" class="num">ขั้นต่ำ</th>
+            <th scope="col" class="num">สถานะ</th>
+            @if (canAdjust()) {
+              <th scope="col" class="acts">จัดการ</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
           @for (p of products(); track p.id) {
-            <div class="stock-card">
-              <div class="stock-card__top">
-                <div class="stock-card__info">
-                  <strong class="stock-card__name">{{ p.name }}</strong>
-                  <span class="stock-card__barcode">{{ p.barcode }}</span>
-                </div>
-                <div class="stock-card__badge">
-                  @if (p.stock <= 0) { <span class="badge badge--danger">หมด</span> }
-                  @else if (isLowStock(p)) { <span class="badge badge--warn">ใกล้หมด</span> }
-                  @else { <span class="badge badge--ok">ปกติ</span> }
-                </div>
-              </div>
-              <div class="stock-card__bottom">
-                <div class="stock-card__numbers">
-                  <span>คงเหลือ: <strong [class.low]="isLowStock(p)">{{ p.stock }}</strong></span>
-                  <span class="stock-card__min">(ขั้นต่ำ: {{ p.minStock }})</span>
-                </div>
-                @if (canAdjust()) {
-                  <button mat-stroked-button type="button" class="btn-adjust" (click)="openAdjust(p)">
-                    <mat-icon>add_circle</mat-icon> ปรับสต็อก
+            <tr>
+              <th scope="row">
+                <span class="adm-item">
+                  <img class="adm-item__pic" [src]="imageOf(p)" alt="" loading="lazy" />
+                  <span class="adm-item__text">
+                    <strong>{{ p.name }}</strong>
+                    <small>{{ p.sku }}</small>
+                  </span>
+                </span>
+              </th>
+              <td>{{ p.barcode }}</td>
+              <td class="num">
+                <strong [class.adm-low]="isLowStock(p)">{{ p.stock }}</strong>
+              </td>
+              <td class="num">{{ p.minStock }}</td>
+              <td class="num">
+                <ng-container
+                  [ngTemplateOutlet]="status"
+                  [ngTemplateOutletContext]="{ $implicit: p }"
+                />
+              </td>
+              @if (canAdjust()) {
+                <td class="acts">
+                  <button
+                    type="button"
+                    class="adm-btn"
+                    [attr.aria-label]="'ปรับสต็อก ' + p.name"
+                    (click)="openAdjust(p)"
+                  >
+                    ปรับ
                   </button>
-                }
-              </div>
-            </div>
+                </td>
+              }
+            </tr>
           }
-        </div>
-      </div>
-    </mat-tab>
-    <mat-tab label="ประวัติการเคลื่อนไหว">
-      <div class="tab-body">
-        <div class="table-wrap">
-          <table mat-table [dataSource]="movements()">
-            <ng-container matColumnDef="createdAt"><th mat-header-cell *matHeaderCellDef>วันที่</th><td mat-cell *matCellDef="let m">{{ m.createdAt | date:'dd/MM/yyyy HH:mm':'':'th' }}</td></ng-container>
-            <ng-container matColumnDef="productName"><th mat-header-cell *matHeaderCellDef>สินค้า</th><td mat-cell *matCellDef="let m">{{ m.productName }}</td></ng-container>
-            <ng-container matColumnDef="type"><th mat-header-cell *matHeaderCellDef>ประเภท</th><td mat-cell *matCellDef="let m">{{ m.type }}</td></ng-container>
-            <ng-container matColumnDef="quantity"><th mat-header-cell *matHeaderCellDef>จำนวน</th><td mat-cell *matCellDef="let m" class="u-text-right" [class.plus]="m.quantity>0" [class.minus]="m.quantity<0">{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</td></ng-container>
-            <ng-container matColumnDef="stockAfter"><th mat-header-cell *matHeaderCellDef>คงเหลือหลัง</th><td mat-cell *matCellDef="let m" class="u-text-right">{{ m.stockAfter }}</td></ng-container>
-            <ng-container matColumnDef="createdBy"><th mat-header-cell *matHeaderCellDef>โดย</th><td mat-cell *matCellDef="let m">{{ m.createdBy }}</td></ng-container>
-            <tr mat-header-row *matHeaderRowDef="movementColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: movementColumns"></tr>
-          </table>
-          @if (movements().length === 0) { <p class="empty">ยังไม่มีประวัติ</p> }
-        </div>
-      </div>
-    </mat-tab>
-  </mat-tab-group>
+        </tbody>
+      </table>
+
+      <ul class="adm-rows">
+        @for (p of products(); track p.id) {
+          <li>
+            <span class="adm-item">
+              <img class="adm-item__pic" [src]="imageOf(p)" alt="" loading="lazy" />
+              <span class="adm-item__text">
+                <strong>{{ p.name }}</strong>
+                <small>เหลือ {{ p.stock }} ขั้นต่ำ {{ p.minStock }}</small>
+              </span>
+            </span>
+            <ng-container
+              [ngTemplateOutlet]="status"
+              [ngTemplateOutletContext]="{ $implicit: p }"
+            />
+            @if (canAdjust()) {
+              <button
+                type="button"
+                class="adm-btn adm-btn--icon"
+                [attr.aria-label]="'ปรับสต็อก ' + p.name"
+                (click)="openAdjust(p)"
+              >
+                <mat-icon>edit</mat-icon>
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  } @else if (movements().length === 0) {
+    <p class="adm-empty">ยังไม่มีประวัติ</p>
+  } @else {
+    <table class="adm-table adm-table--wide">
+      <thead>
+        <tr>
+          <th scope="col">สินค้า</th>
+          <th scope="col">วันที่</th>
+          <th scope="col">ประเภท</th>
+          <th scope="col" class="num">จำนวน</th>
+          <th scope="col" class="num">คงเหลือหลัง</th>
+          <th scope="col">โดย</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of movements(); track m.id) {
+          <tr>
+            <th scope="row">
+              <strong>{{ m.productName }}</strong>
+            </th>
+            <td>{{ m.createdAt | date: 'dd/MM/yyyy HH:mm' : '' : 'th' }}</td>
+            <td>{{ movementLabel(m.type) }}</td>
+            <td class="num">{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</td>
+            <td class="num">{{ m.stockAfter }}</td>
+            <td>{{ m.createdBy }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <ul class="adm-rows">
+      @for (m of movements(); track m.id) {
+        <li>
+          <span class="adm-item">
+            <span class="adm-item__text">
+              <strong>{{ m.productName }}</strong>
+              <small
+                >{{ movementLabel(m.type) }}
+                {{ m.createdAt | date: 'dd/MM/yy HH:mm' : '' : 'th' }} โดย {{ m.createdBy }}</small
+              >
+            </span>
+          </span>
+          <span class="adm-amount">
+            <strong>{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</strong>
+            <small>เหลือ {{ m.stockAfter }}</small>
+          </span>
+        </li>
+      }
+    </ul>
+  }
 </div>

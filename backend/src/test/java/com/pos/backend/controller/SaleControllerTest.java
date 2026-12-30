@@ -60,12 +60,16 @@ class SaleControllerTest {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired private com.pos.backend.service.ShiftService shifts;
+    @Autowired private ShiftRepository shiftRepository;
+    private Long shiftId;
     private String cashierToken;
     private Product sampleProduct;
 
     @BeforeEach
     void setUp() {
         saleOrderRepository.deleteAll();
+        shiftRepository.deleteAll();
         stockMovementRepository.deleteAll();
         productBarcodeRepository.deleteAll();
         productRepository.deleteAll();
@@ -81,6 +85,7 @@ class SaleControllerTest {
                 .build();
         userRepository.save(cashier);
         cashierToken = jwtService.issue(cashier);
+        shiftId = shifts.open("cashier_tester", BigDecimal.TEN).id();
 
         Category category = categoryRepository.save(Category.builder()
                 .name("เครื่องดื่ม")
@@ -105,7 +110,7 @@ class SaleControllerTest {
     @Test
     @DisplayName("POST /sales records a sale, calculates profit correctly, and deducts inventory")
     void shouldCheckoutSuccessfully() throws Exception {
-        SaleDtos.CreateSaleRequest req = new SaleDtos.CreateSaleRequest(
+        SaleDtos.CreateSaleRequest req = new SaleDtos.CreateSaleRequest(shiftId,
                 "RCP-TEST-100",
                 "แคชเชียร์ทดสอบ",
                 "CASH",
@@ -138,11 +143,11 @@ class SaleControllerTest {
     @Test
     @DisplayName("POST /sales with excessive quantity fails with 409 conflict and preserves stock")
     void shouldFailWhenStockInsufficient() throws Exception {
-        SaleDtos.CreateSaleRequest req = new SaleDtos.CreateSaleRequest(
+        SaleDtos.CreateSaleRequest req = new SaleDtos.CreateSaleRequest(shiftId,
                 "RCP-TEST-OVERSELL",
                 "แคชเชียร์ทดสอบ",
                 "CASH",
-                null, null, null, null,
+                BigDecimal.valueOf(200), null, null, null,
                 List.of(new SaleDtos.CreateSaleItemRequest(sampleProduct.getId(), 25, null))
         );
 
@@ -163,11 +168,11 @@ class SaleControllerTest {
     @DisplayName("GET /sales/summary returns aggregated sales KPIs and best-selling products")
     void shouldReturnDailySalesSummary() throws Exception {
         // Record a sale first
-        SaleDtos.CreateSaleRequest req = new SaleDtos.CreateSaleRequest(
+        SaleDtos.CreateSaleRequest req = new SaleDtos.CreateSaleRequest(shiftId,
                 "RCP-TEST-SUMMARY",
                 "แคชเชียร์ทดสอบ",
                 "CASH",
-                null, null, null, null,
+                BigDecimal.valueOf(200), null, null, null,
                 List.of(new SaleDtos.CreateSaleItemRequest(sampleProduct.getId(), 3, null))
         );
 
@@ -189,5 +194,91 @@ class SaleControllerTest {
                 .andExpect(jsonPath("$.products", hasSize(1)))
                 .andExpect(jsonPath("$.products[0].productName", is("ชามะนาวเย็น")))
                 .andExpect(jsonPath("$.products[0].quantitySold", is(3)));
+    }
+
+    @Test
+    void shiftCashExcludesTransfersAndRejectsDuplicateOrLateSales() throws Exception {
+        for (String method : List.of("CASH","TRANSFER")) {
+            var req = new SaleDtos.CreateSaleRequest(shiftId, "S-"+method, "Tester", method,
+                    BigDecimal.valueOf(100), null, BigDecimal.TEN, null,
+                    List.of(new SaleDtos.CreateSaleItemRequest(sampleProduct.getId(), 1, null)));
+            var body = objectMapper.writeValueAsString(req);
+            mockMvc.perform(post("/sales").header("Authorization","Bearer "+cashierToken)
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.changeAmount").value(method.equals("CASH") ? 60 : 0));
+            mockMvc.perform(post("/sales").header("Authorization","Bearer "+cashierToken)
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        }
+        var summary = shifts.close("cashier_tester",shiftId,BigDecimal.valueOf(48));
+        assertEquals(2,summary.bills());
+        assertEquals(50,summary.expected().intValueExact());
+        assertEquals(40,summary.transfer().intValueExact());
+        assertEquals(-2,summary.difference().intValueExact());
+        shifts.open("cashier_tester", BigDecimal.ZERO);
+        var late = new SaleDtos.CreateSaleRequest(shiftId,"LATE","Tester","CASH",
+                BigDecimal.valueOf(100),null,null,null,
+                List.of(new SaleDtos.CreateSaleItemRequest(sampleProduct.getId(),1,null)));
+        mockMvc.perform(post("/sales").header("Authorization","Bearer "+cashierToken)
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(late)))
+                .andExpect(status().isConflict());
+        assertEquals(18,productRepository.findById(sampleProduct.getId()).orElseThrow().getStock());
+    }
+
+    @Test
+    @DisplayName("POST /sales/{receiptNo}/refund restores stock, prevents double refund, and updates shift totals")
+    void shouldRefundSaleAndRestoreStock() throws Exception {
+        var req = new SaleDtos.CreateSaleRequest(shiftId,
+                "RCP-REFUND-01",
+                "แคชเชียร์ทดสอบ",
+                "CASH",
+                BigDecimal.valueOf(200),
+                null,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                List.of(new SaleDtos.CreateSaleItemRequest(sampleProduct.getId(), 3, null))
+        );
+
+        mockMvc.perform(post("/sales")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated());
+
+        assertEquals(17, productRepository.findById(sampleProduct.getId()).orElseThrow().getStock());
+
+        var refundReq = new SaleDtos.RefundSaleRequest(shiftId);
+        mockMvc.perform(post("/sales/RCP-REFUND-01/refund")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(refundReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refunded", is(true)))
+                .andExpect(jsonPath("$.refundedBy", is("cashier_tester")));
+
+        // Stock is restored: 17 + 3 = 20
+        assertEquals(20, productRepository.findById(sampleProduct.getId()).orElseThrow().getStock());
+
+        // Double refund is rejected
+        mockMvc.perform(post("/sales/RCP-REFUND-01/refund")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(refundReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("บิลนี้ถูกคืนไปแล้ว")));
+
+        // Shift totals exclude refunded bill
+        mockMvc.perform(get("/shifts/current")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bills", is(0)))
+                .andExpect(jsonPath("$.cash").value(0));
+
+        // Shift bills endpoint still lists the bill with refunded = true
+        mockMvc.perform(get("/sales/shift/" + shiftId)
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].refunded", is(true)));
     }
 }

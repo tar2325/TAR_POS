@@ -1,26 +1,23 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatTableModule } from '@angular/material/table';
-import { MatTabsModule } from '@angular/material/tabs';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SalesFiguresComponent } from '../../../shared/components/sales-figures/sales-figures.component';
 import { SaleStoreService } from '../../../core/services/sale-store.service';
-import { DailySalesSummary, ProductSalesSummary, ReportPeriod, SaleOrder } from '../../../models/sale.model';
+import {
+  DailySalesSummary,
+  ProductSalesSummary,
+  ReportPeriod,
+  SaleOrder,
+} from '../../../models/sale.model';
 
 @Component({
   selector: 'app-sales-report',
   imports: [
     PageHeaderComponent,
-    MatTabsModule,
-    MatTableModule,
-    MatButtonModule,
+    SalesFiguresComponent,
     MatIconModule,
-    MatFormFieldModule,
-    MatInputModule,
     FormsModule,
     CurrencyPipe,
     DecimalPipe,
@@ -32,38 +29,19 @@ import { DailySalesSummary, ProductSalesSummary, ReportPeriod, SaleOrder } from 
 export class SalesReportComponent {
   private readonly saleStore = inject(SaleStoreService);
 
-  protected readonly breadcrumbs = [
-    { label: 'แดชบอร์ด', route: '/dashboard' },
-    { label: 'รายงานการขายและกำไร' },
-  ];
-
   protected readonly selectedPeriod = signal<ReportPeriod>('today');
   protected readonly customStart = signal<string>(new Date().toISOString().slice(0, 10));
   protected readonly customEnd = signal<string>(new Date().toISOString().slice(0, 10));
   protected readonly searchQuery = signal<string>('');
   protected readonly selectedOrder = signal<SaleOrder | null>(null);
 
-  protected readonly productColumns = [
-    'index',
-    'productName',
-    'categoryName',
-    'quantitySold',
-    'totalSales',
-    'totalCost',
-    'grossProfit',
-    'profitMarginPercent',
-  ];
-
-  protected readonly orderColumns = [
-    'receiptNo',
-    'createdAt',
-    'cashierName',
-    'itemCount',
-    'total',
-    'totalCost',
-    'grossProfit',
-    'profitMarginPercent',
-    'actions',
+  protected readonly view = signal<'products' | 'orders'>('products');
+  protected readonly periods: { id: ReportPeriod; label: string }[] = [
+    { id: 'today', label: 'วันนี้' },
+    { id: 'yesterday', label: 'เมื่อวานนี้' },
+    { id: 'last7days', label: '7 วันล่าสุด' },
+    { id: 'last30days', label: '30 วันล่าสุด' },
+    { id: 'custom', label: 'กำหนดเอง' },
   ];
 
   protected readonly summary = computed<DailySalesSummary>(() => {
@@ -89,19 +67,40 @@ export class SalesReportComponent {
     );
   });
 
+  /** ยอดรวมของสินค้าที่แสดงอยู่ในตาราง (เปลี่ยนตามคำค้นหา) */
+  protected readonly productTotals = computed(() => {
+    const items = this.filteredProducts();
+    const sum = (pick: (p: ProductSalesSummary) => number) =>
+      items.reduce((total, p) => total + pick(p), 0);
+    const sales = sum((p) => p.totalSales);
+    const profit = sum((p) => p.grossProfit);
+    return {
+      quantity: sum((p) => p.quantitySold),
+      sales,
+      cost: sum((p) => p.totalCost),
+      profit,
+      margin: sales > 0 ? (profit / sales) * 100 : 0,
+    };
+  });
+
   protected readonly filteredOrders = computed<SaleOrder[]>(() => {
     const query = this.searchQuery().trim().toLowerCase();
     const orders = this.summary().orders;
     if (!query) return orders;
     return orders.filter(
       (o) =>
-        o.receiptNo.toLowerCase().includes(query) ||
-        o.cashierName.toLowerCase().includes(query),
+        o.receiptNo.toLowerCase().includes(query) || o.cashierName.toLowerCase().includes(query),
     );
   });
 
   setPeriod(period: ReportPeriod): void {
     this.selectedPeriod.set(period);
+    this.selectedOrder.set(null);
+  }
+
+  setView(view: 'products' | 'orders'): void {
+    this.view.set(view);
+    this.searchQuery.set('');
     this.selectedOrder.set(null);
   }
 
@@ -166,7 +165,10 @@ export class SalesReportComponent {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `daily-sales-report-${this.selectedPeriod()}-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      'download',
+      `daily-sales-report-${this.selectedPeriod()}-${new Date().toISOString().slice(0, 10)}.csv`,
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

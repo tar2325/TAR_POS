@@ -1,25 +1,20 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
-import { MatCardModule } from '@angular/material/card';
+import { CurrencyPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { ProductStoreService } from '../../../core/services/product-store.service';
 import { SaleStoreService } from '../../../core/services/sale-store.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
+import { SalesFiguresComponent } from '../../../shared/components/sales-figures/sales-figures.component';
+import { getProductImageUrl } from '../../../core/utils/product-image.util';
+import { Product } from '../../../models/product.model';
+import { InventoryAdjustDialogComponent } from '../../inventory/inventory-adjust-dialog/inventory-adjust-dialog.component';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [
-    PageHeaderComponent,
-    MatCardModule,
-    MatIconModule,
-    MatButtonModule,
-    RouterLink,
-    CurrencyPipe,
-    DecimalPipe,
-  ],
+  imports: [PageHeaderComponent, SalesFiguresComponent, MatIconModule, RouterLink, CurrencyPipe],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -28,8 +23,14 @@ export class DashboardComponent {
   private readonly saleStore = inject(SaleStoreService);
   private readonly authService = inject(AuthService);
 
-  protected readonly breadcrumbs = [{ label: 'แดชบอร์ด' }];
-  protected readonly lowStockCount = () => this.productStore.lowStockProducts().length;
+  private readonly dialog = inject(MatDialog);
+
+  protected readonly lowStock = this.productStore.lowStockProducts;
+  /** หมดแล้วขึ้นก่อน และแสดงเท่าที่ดูจบในหน้าเดียว */
+  protected readonly restockList = computed(() =>
+    [...this.lowStock()].sort((a, b) => a.stock - b.stock).slice(0, 5),
+  );
+  protected readonly imageOf = getProductImageUrl;
 
   protected readonly isManagerOrAdmin = computed(() => {
     const role = this.authService.currentUser()?.role;
@@ -41,4 +42,8 @@ export class DashboardComponent {
   protected readonly topSellingProducts = computed(() => {
     return this.todaySummary().products.slice(0, 5);
   });
+
+  openRestock(product: Product): void {
+    this.dialog.open(InventoryAdjustDialogComponent, { width: '420px', data: { product } });
+  }
 }

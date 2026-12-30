@@ -3,24 +3,61 @@
 .receipt-dialog {
   display: flex;
   flex-direction: column;
-  gap: $space-lg;
-  padding: $space-sm;
+  gap: $space-md;
+  padding: $space-md;
+  box-sizing: border-box;
+  max-height: 90dvh;
+
+  @media (max-height: $bp-short-height) {
+    gap: $space-sm;
+    padding: $space-xs;
+
+    &__paper {
+      padding: $space-md;
+    }
+  }
 
   &__paper {
     background: $color-surface;
     border: 1px dashed $color-border;
     border-radius: $radius-md;
     padding: $space-lg;
-    max-width: 400px;
-    margin: 0 auto;
-    box-shadow: $shadow-card;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   &__actions {
     display: flex;
     justify-content: center;
-    gap: $space-md;
+    gap: $space-sm;
     flex-wrap: wrap;
+  }
+
+  &__usb-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: $radius-sm;
+    background: $color-sidebar-soft;
+    color: $color-primary;
+    font-size: 14px;
+    font-weight: 600;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    &.is-error {
+      border-left-color: $color-danger;
+      background: $color-low-bg;
+      color: $color-danger;
+    }
   }
 }
 
@@ -45,7 +82,7 @@
   p {
     margin: $space-xs 0 0;
     color: $color-text-muted;
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 
@@ -54,7 +91,7 @@
   flex-direction: column;
   gap: $space-xs;
   margin: $space-md 0;
-  font-size: 13px;
+  font-size: 14px;
 
   div {
     display: flex;
@@ -62,15 +99,20 @@
     gap: $space-md;
   }
 
-  span { color: $color-text-muted; }
-  strong { color: $color-text; font-weight: $font-weight-title; }
+  span {
+    color: $color-text-muted;
+  }
+  strong {
+    color: $color-text;
+    font-weight: $font-weight-title;
+  }
 }
 
 .receipt__table {
   width: 100%;
   border-collapse: collapse;
   margin: $space-md 0;
-  font-size: 13px;
+  font-size: 14px;
 
   th {
     text-align: left;
@@ -89,6 +131,7 @@
   .col-qty,
   .col-price,
   .col-total {
+    padding-left: 10px;
     text-align: right;
     white-space: nowrap;
   }
@@ -101,7 +144,7 @@
 
   .item-barcode {
     display: block;
-    font-size: 11px;
+    font-size: 14px;
     color: $color-text-muted;
     margin-top: 2px;
   }
@@ -128,7 +171,10 @@
   margin-top: $space-sm;
   padding-top: $space-sm;
 
-  span { font-size: 16px; font-weight: $font-weight-title; }
+  span {
+    font-size: 16px;
+    font-weight: $font-weight-title;
+  }
   strong {
     font-size: 24px;
     color: $color-primary-dark;
@@ -139,13 +185,13 @@
   text-align: center;
   margin: $space-md 0 0;
   color: $color-text-muted;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 @media (max-width: 480px) {
   .receipt-dialog {
-    gap: $space-md;
-    padding: 0;
+    gap: 12px;
+    padding: 12px;
 
     &__paper {
       padding: $space-md;
@@ -153,9 +199,13 @@
     }
 
     &__actions {
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: $space-sm;
 
+      button:nth-child(n + 3) {
+        grid-column: 1 / -1;
+      }
       button {
         width: 100%;
         justify-content: center;
@@ -164,7 +214,7 @@
   }
 
   .receipt__table {
-    font-size: 12px;
+    font-size: 14px;
 
     .col-price {
       display: none;

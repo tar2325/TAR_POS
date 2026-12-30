@@ -5,5 +5,6 @@ public enum StockMovementType {
     RECEIVE,
     ADJUST,
     POS_MANUAL,
-    SALE
+    SALE,
+    REFUND
 }

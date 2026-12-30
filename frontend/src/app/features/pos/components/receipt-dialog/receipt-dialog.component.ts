@@ -1,12 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDividerModule } from '@angular/material/divider';
-import { environment } from '../../../../../environments/environment';
 import { ReceiptData } from '../../../../models/receipt.model';
-import { buildReceiptPrintHtml, getReceiptPrintStyles } from './receipt-print.util';
+import { PrinterJobAction, PrinterService } from '../../../../core/services/printer.service';
 
 @Component({
   selector: 'app-receipt-dialog',
@@ -14,61 +13,48 @@ import { buildReceiptPrintHtml, getReceiptPrintStyles } from './receipt-print.ut
   templateUrl: './receipt-dialog.component.html',
   styleUrl: './receipt-dialog.component.scss',
 })
-export class ReceiptDialogComponent {
+export class ReceiptDialogComponent implements OnInit {
   private readonly dialogRef = inject(MatDialogRef<ReceiptDialogComponent>);
+  protected readonly printer = inject(PrinterService);
   readonly receipt = inject<ReceiptData>(MAT_DIALOG_DATA);
 
-  print(): void {
-    const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:none;';
-    iframe.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(iframe);
+  protected readonly busy = signal(false);
+  protected readonly usbStatus = signal<string | null>(null);
+  protected readonly usbError = signal(false);
 
-    const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
-    if (!doc) {
-      iframe.remove();
-      return;
-    }
+  ngOnInit(): void {
+    this.printer.refreshStatus().subscribe((s) => {
+      if (!s.connected) {
+        this.usbError.set(true);
+        this.usbStatus.set('ไม่พบ Xprinter XP-58 (USB 0483:070B) กรุณาตรวจสาย USB');
+      } else {
+        this.usbError.set(false);
+        this.usbStatus.set(`พร้อมพิมพ์: ${s.name} • 58 มม.`);
+      }
+    });
+  }
 
-    const printStyles = getReceiptPrintStyles(environment.receiptPaperSize);
-    const printHtml = buildReceiptPrintHtml(this.receipt, (v) => this.escape(v));
+  sendToXp58(action: PrinterJobAction): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.usbError.set(false);
+    this.usbStatus.set('กำลังส่งข้อมูลทาง USB…');
 
-    doc.open();
-    doc.write(`<!DOCTYPE html>
-      <html lang="th">
-        <head>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <title>ใบเสร็จ ${this.receipt.receiptNo}</title>
-          <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600&display=swap" rel="stylesheet" />
-          <style>${printStyles}</style>
-        </head>
-        <body>${printHtml}</body>
-      </html>`);
-    doc.close();
-
-    const printWindow = iframe.contentWindow;
-    if (!printWindow) {
-      iframe.remove();
-      return;
-    }
-
-    setTimeout(() => {
-      printWindow.focus();
-      printWindow.print();
-      setTimeout(() => iframe.remove(), 500);
-    }, 300);
+    this.printer.sendJob(action, this.receipt).subscribe({
+      next: (res) => {
+        this.usbError.set(!res.success);
+        this.usbStatus.set(res.message || 'ส่งข้อมูลทาง USB แล้ว • ตรวจผลที่อุปกรณ์');
+        setTimeout(() => this.busy.set(false), 1500);
+      },
+      error: (err) => {
+        this.usbError.set(true);
+        this.usbStatus.set(err?.error?.message || 'ส่งงานไม่สำเร็จ กรุณาตรวจสาย USB และเปิดเครื่องพิมพ์');
+        this.busy.set(false);
+      },
+    });
   }
 
   close(): void {
     this.dialogRef.close(true);
-  }
-
-  private escape(value: string): string {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 }

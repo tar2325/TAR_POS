@@ -5,9 +5,14 @@
         @if (!last && item.route) {
           <a [routerLink]="item.route">{{ item.label }}</a>
           <mat-icon>chevron_right</mat-icon>
-        } @else { <span>{{ item.label }}</span> }
+        } @else {
+          <span>{{ item.label }}</span>
+        }
       }
     </nav>
   }
-  <h1>{{ title() }}</h1>
+  <div class="page-header__row">
+    <h1>{{ title() }}</h1>
+    <div class="page-header__actions"><ng-content /></div>
+  </div>
 </header>

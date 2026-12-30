@@ -38,7 +38,7 @@ export class ProductStoreService {
     if (typeof window === 'undefined' || !this.http) return;
     this.http.get<Product[]>(`${environment.apiUrl}/products`).subscribe({
       next: (data) => {
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           this.products.set(
             data.map((p) => ({
               ...p,
@@ -57,7 +57,7 @@ export class ProductStoreService {
     if (typeof window === 'undefined' || !this.http) return;
     this.http.get<StockMovement[]>(`${environment.apiUrl}/stock/movements`).subscribe({
       next: (data) => {
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           this.movements.set(data);
         }
       },

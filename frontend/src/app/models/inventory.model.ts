@@ -1,4 +1,4 @@
-export type StockMovementType = 'RECEIVE' | 'ADJUST' | 'POS_MANUAL' | 'SALE';
+export type StockMovementType = 'RECEIVE' | 'ADJUST' | 'POS_MANUAL' | 'SALE' | 'REFUND';
 
 export interface StockMovement {
   id: number;

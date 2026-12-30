@@ -1,0 +1,28 @@
+<section class="figures">
+  <div>
+    <h2>{{ label() }}</h2>
+    <strong class="figures__main">{{
+      summary().totalRevenue | currency: 'THB' : 'symbol-narrow' : '1.2-2'
+    }}</strong>
+  </div>
+  <dl>
+    @if (showProfit()) {
+      <div>
+        <dt>ต้นทุนสินค้า</dt>
+        <dd>{{ summary().totalCost | currency: 'THB' : 'symbol-narrow' : '1.2-2' }}</dd>
+      </div>
+      <div>
+        <dt>กำไรขั้นต้น</dt>
+        <dd>{{ summary().grossProfit | currency: 'THB' : 'symbol-narrow' : '1.2-2' }}</dd>
+      </div>
+      <div>
+        <dt>อัตรากำไร</dt>
+        <dd>{{ summary().profitMarginPercent | number: '1.1-1' }}%</dd>
+      </div>
+    }
+    <div>
+      <dt>บิลขาย</dt>
+      <dd>{{ summary().orderCount | number }} บิล {{ summary().totalItemsSold | number }} ชิ้น</dd>
+    </div>
+  </dl>
+</section>

@@ -5,6 +5,10 @@
   max-width: 1280px;
   margin: 0 auto;
 
+  @media (max-width: $bp-pos-compact), (max-height: $bp-short-height) {
+    padding: $space-md;
+  }
+
   @media (max-width: $bp-tablet) {
     padding: $space-md $space-sm;
   }

@@ -1,0 +1,141 @@
+@use 'styles/tokens' as *;
+
+.shift-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+  padding: $space-lg;
+  max-height: 90dvh;
+  overflow-y: auto;
+
+  @media (max-height: $bp-short-height) {
+    gap: 12px;
+    padding: $space-md;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: $space-md;
+
+    mat-icon {
+      font-size: 32px;
+      width: 32px;
+      height: 32px;
+      color: $color-primary;
+
+      &.is-close {
+        color: $color-danger;
+      }
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: $color-text;
+    }
+
+    p {
+      margin: 2px 0 0;
+      font-size: 14px;
+      color: $color-text-muted;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: $space-sm;
+  }
+
+  &__input {
+    width: 100%;
+  }
+
+  &__error {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: $radius-md;
+    background: rgba($color-danger, 0.08);
+    color: $color-danger;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: $space-sm;
+    margin-top: $space-xs;
+  }
+}
+
+.shift-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: $space-md;
+  border-radius: $radius-md;
+  background: $color-sidebar-bg;
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: $color-text-muted;
+
+    strong {
+      color: $color-text;
+      font-weight: 600;
+    }
+
+    &--highlight {
+      font-size: 15px;
+      color: $color-text;
+      font-weight: 600;
+
+      strong {
+        font-size: 17px;
+        color: $color-primary;
+      }
+    }
+  }
+}
+
+.shift-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button.is-active {
+    background: rgba($color-primary, 0.1);
+    border-color: $color-primary;
+    color: $color-primary;
+  }
+}
+
+.shift-diff {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: $radius-md;
+  font-size: 14px;
+
+  &--exact {
+    background: rgba($color-primary, 0.1);
+    color: $color-primary;
+  }
+
+  &--over {
+    background: rgba($color-primary, 0.1);
+    color: $color-primary;
+  }
+
+  &--short {
+    background: rgba($color-danger, 0.1);
+    color: $color-danger;
+  }
+}
