@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Subscription } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { MOCK_CATEGORIES } from '../data/category-mock.data';
 import { Category, CategoryPayload } from '../../models/category.model';
@@ -10,6 +11,8 @@ export class CategoryStoreService {
   private readonly categories = signal<Category[]>(
     MOCK_CATEGORIES.map((item) => ({ ...item })).sort((a, b) => a.sortOrder - b.sortOrder),
   );
+
+  private request?: Subscription;
 
   readonly categoryList = this.categories.asReadonly();
 
@@ -25,7 +28,8 @@ export class CategoryStoreService {
 
   loadCategories(): void {
     if (typeof window === 'undefined' || !this.http) return;
-    this.http.get<Category[]>(`${environment.apiUrl}/categories`).subscribe({
+    if (this.request && !this.request.closed) return;
+    this.request = this.http.get<Category[]>(`${environment.apiUrl}/categories`).subscribe({
       next: (data) => {
         if (Array.isArray(data)) {
           this.categories.set([...data].sort((a, b) => a.sortOrder - b.sortOrder));

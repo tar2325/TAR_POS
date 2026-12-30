@@ -48,6 +48,16 @@ public class HtdocsProductController {
         return productService.get(id);
     }
 
+    @GetMapping("/{id}/image")
+    @Operation(summary = "Uploaded picture. Open to <img> tags; the v key comes from the product's imageUrl")
+    public ResponseEntity<byte[]> image(@PathVariable Long id, @RequestParam("v") String key) {
+        var image = productService.image(id, key);
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable())
+                .contentType(org.springframework.http.MediaType.parseMediaType(image.contentType()))
+                .body(image.bytes());
+    }
+
     @GetMapping({"/scan/{code}", "/barcode/{code}"})
     public ProductResponse scan(@PathVariable String code) {
         return productService.scan(code);

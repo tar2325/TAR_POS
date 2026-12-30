@@ -19,6 +19,11 @@ public record ProductResponse(
         Boolean active,
         List<BarcodeDto> extraBarcodes) {
 
+    public ProductResponse withExtraBarcodes(List<BarcodeDto> barcodes) {
+        return new ProductResponse(id, sku, barcode, name, price, costPrice, categoryId, imageUrl, stock, minStock,
+                active, barcodes);
+    }
+
     public static ProductResponse from(Product p) {
         return from(p, p.getExtraBarcodes().stream().map(b -> new BarcodeDto(b.getBarcode(), b.getPackQty())).toList());
     }
@@ -26,7 +31,7 @@ public record ProductResponse(
     public static ProductResponse from(Product p, List<BarcodeDto> extraBarcodes) {
         return new ProductResponse(
                 p.getId(), p.getSku(), p.getBarcode(), p.getName(), p.getPrice(), p.getCostPrice(),
-                p.getCategory().getId(), p.getImageUrl(), p.getStock(), p.getMinStock(), p.getActive(),
+                p.getCategory().getId(), ProductImage.url(p.getId(), p.getImageUrl()), p.getStock(), p.getMinStock(), p.getActive(),
                 extraBarcodes);
     }
 }

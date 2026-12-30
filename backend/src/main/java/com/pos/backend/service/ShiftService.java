@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service @RequiredArgsConstructor
 public class ShiftService {
@@ -21,12 +23,23 @@ public class ShiftService {
                           BigDecimal expected, BigDecimal counted, BigDecimal difference) {}
 
     private Summary summary(CashierShift shift) {
-        var sums = orders.totals(shift.getId());
-        var expected = shift.getOpening().add(sums.getCash());
-        var counted = shift.getCounted();
-        return new Summary(shift.getId(), shift.getOpenedAt(), shift.getClosedAt(), shift.getOpening(),
-                sums.getBills(), sums.getCash(), sums.getTransfer(), expected, counted,
-                counted == null ? null : counted.subtract(expected));
+        return summaries(List.of(shift)).get(0);
+    }
+
+    /** Totals of all the shifts come from one query. */
+    private List<Summary> summaries(List<CashierShift> list) {
+        if (list.isEmpty()) return List.of();
+        Map<Long, SaleOrderRepository.ShiftTotals> totals = new HashMap<>();
+        orders.totals(list.stream().map(CashierShift::getId).toList()).forEach(t -> totals.put(t.getShiftId(), t));
+        return list.stream().map(shift -> {
+            var sums = totals.get(shift.getId()); // absent when nothing was sold
+            var cash = sums == null ? BigDecimal.ZERO : sums.getCash();
+            var expected = shift.getOpening().add(cash);
+            var counted = shift.getCounted();
+            return new Summary(shift.getId(), shift.getOpenedAt(), shift.getClosedAt(), shift.getOpening(),
+                    sums == null ? 0 : sums.getBills(), cash, sums == null ? BigDecimal.ZERO : sums.getTransfer(),
+                    expected, counted, counted == null ? null : counted.subtract(expected));
+        }).toList();
     }
 
     // Serialize open, checkout and close per cashier, including across browser tabs.
@@ -43,7 +56,7 @@ public class ShiftService {
 
     @Transactional(readOnly=true)
     public List<Summary> recent(String username) {
-        return shifts.findTop10ByCashierOrderByIdDesc(username).stream().map(this::summary).toList();
+        return summaries(shifts.findTop10ByCashierOrderByIdDesc(username));
     }
 
     @Transactional(readOnly=true)

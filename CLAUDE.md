@@ -45,6 +45,8 @@ The Spring profile selects one of two parallel implementations of the same REST 
 | Schema | Owned by QuickPOS: Flyway off, `ddl-auto: none` | Flyway migrations in `db/migration` |
 
 - **A change to an endpoint, DTO or business rule usually has to be made in both.** Both sides share the records in `dto/`, so the frontend cannot tell them apart.
+- Product lists never carry uploaded pictures: `ProductImage` turns a stored data URL into a `/products/{id}/image?v=` link (open endpoint, the key comes from the picture), and an update that sends that link back keeps the picture.
+- The cloud database is a slow round trip away, so work on many rows goes out in batches; `ApiLoadTest` and `CheckoutRoundTripTest` fail when the number of statements grows with the data.
 - The tests only cover the JPA side. Nothing tests the `htdocs` package, so check changes there against a real `shop` database.
 - `HealthController` and `PrinterController` have no profile and serve both.
 
@@ -52,7 +54,7 @@ QuickPOS conventions that the `Htdocs*` code must keep: `product_id` 1 and 2 are
 
 ### Rules enforced in the services
 
-- Stock changes only through `StockService.apply` (JPA) or `HtdocsStockService.apply` / `applyWithRef`. They lock the product row, reject negative stock and write the movement ledger in the same transaction.
+- Stock changes only through `StockService.apply`, or `lockAll` + `applyAll` for a whole bill (JPA) or `HtdocsStockService.apply` / `applyWithRef`. They lock the product row, reject negative stock and write the movement ledger in the same transaction.
 - Checkout and refund require the caller's own open shift (`requireOpen(username, shiftId)`). Each cashier can have one open shift.
 - Checkout rejects a duplicate `receiptNo`, and any item whose submitted price differs from the current product price. The server computes totals and change itself.
 - `BusinessException` → 409, `NotFoundException` → 404, both as `{ message }` through `ApiExceptionHandler`.
@@ -66,12 +68,14 @@ Add a new `V<n>__*.sql` and update the JPA entity to match. `dev` validates enti
 
 `HardwarePrinterService` writes ESC/POS directly to a USB Xprinter XP-58 (`0483:070B`) and its cash drawer. It is Windows-only, so it works only when the backend runs on the shop PC, which is why `scripts/db-sync/4-start-tarpos-cloud.bat` runs a local backend against the cloud database. The frontend's `PrinterService` renders the receipt to a 384-dot-wide bitmap, so Thai text needs no printer font.
 
+A page served from the cloud cannot reach the printer through its backend, so `resolvePrinterUrl` sends printer calls to `http://localhost:9110` instead: `scripts/printer-agent/printer-agent.ps1`, started on the shop PC with `start-printer-agent.bat`. It repeats the ESC/POS layout of `HardwarePrinterService` (change both together) and accepts only the origins in `$AllowedOrigins`, so a new site address must be added there. The login token is never sent to it. Keep the script's UTF-8 BOM, or PowerShell 5.1 garbles the Thai text.
+
 ## Frontend
 
 Standalone components with lazy routes per folder in `features/`. State lives in root-level signal stores in `core/services/*-store.service.ts` (product, category, sale, shift), which components read directly; the cart is `features/pos/services/cart.service.ts`.
 
 - **Product and category writes are optimistic**: the store updates its signal, then sends the request. A failed request is only logged, not rolled back.
-- **Checkout is the exception**: `SaleStoreService.checkout$` waits for `POST /sales` before the cart is cleared and the receipt shown, then reloads products, movements and shifts. Keep that order.
+- **Checkout is the exception**: `SaleStoreService.checkout$` waits for `POST /sales` before the cart is cleared and the receipt shown, then moves local stock by the saved bill and reloads shifts. Keep that order. The full product list is downloaded again only when it is over a minute old or the server answers 409.
 - **Mock fallbacks hide backend failures.** The product and category stores start from `core/data/*-mock.data.ts` and keep that data if loading fails. In development builds, login falls back to `MOCK_USERS` on a network error or 5xx (token `mock-token-*`, which the interceptor never sends), and checkout falls back to a local sale if the backend is unreachable. When the UI looks fine but data is wrong, check that the backend is really answering.
 - Stores inject `HttpClient` as optional: without it (as in many specs) they run purely in memory.
 - `/pos` has its own layout outside `MainLayoutComponent`; `/reports` requires ADMIN or MANAGER.

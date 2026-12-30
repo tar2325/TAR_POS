@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, of, tap, throwError } from 'rxjs';
+import { Observable, Subscription, catchError, of, tap, throwError } from 'rxjs';
 import { DailySalesSummary, ProductSalesSummary, ReportPeriod, SaleItem, SaleOrder } from '../../models/sale.model';
 import { ReceiptData } from '../../models/receipt.model';
 import { ProductStoreService } from './product-store.service';
@@ -20,19 +20,18 @@ export class SaleStoreService {
 
   private readonly orders = signal<SaleOrder[]>(this.loadOrders());
 
+  private ordersRequest?: Subscription;
+
   readonly orderList = this.orders.asReadonly();
 
   readonly todaySummary = computed<DailySalesSummary>(() => {
     return this.getSummaryByPeriod('today');
   });
 
-  constructor() {
-    this.loadServerOrders();
-  }
-
   loadServerOrders(): void {
     if (typeof window === 'undefined' || !this.http) return;
-    this.http.get<SaleOrder[]>(`${environment.apiUrl}/sales`).subscribe({
+    if (this.ordersRequest && !this.ordersRequest.closed) return;
+    this.ordersRequest = this.http.get<SaleOrder[]>(`${environment.apiUrl}/sales`).subscribe({
       next: (serverOrders) => {
         if (Array.isArray(serverOrders)) {
           this.orders.set(serverOrders);
@@ -143,9 +142,8 @@ export class SaleStoreService {
           price: it.product.price,
         })),
       }).subscribe({
-        next: () => {
-          this.productStore.loadProducts();
-          this.productStore.loadMovements();
+        next: (saved) => {
+          this.productStore.applySavedBill(saved.items, -1);
           this.shiftStore.loadShifts().subscribe();
         },
         error: (err) => console.error('Failed to sync sale to API:', err),
@@ -197,11 +195,12 @@ export class SaleStoreService {
             this.persistOrders(updated);
             return updated;
           });
-          this.productStore.loadProducts();
-          this.productStore.loadMovements();
+          this.productStore.applySavedBill(saved.items, -1);
           this.shiftStore.loadShifts().subscribe();
         }),
         catchError((err) => {
+          // ราคาหรือสต็อกบนจอไม่ตรงกับเซิร์ฟเวอร์แล้ว
+          if (err?.status === 409) this.productStore.loadProducts();
           if (err?.status === 0 && !environment.production) {
             const localOrder = this.recordSale(receipt, cashierName);
             this.shiftStore.recordLocalSale(paymentMethod, totalRevenue);
@@ -243,8 +242,7 @@ export class SaleStoreService {
             this.persistOrders(updated);
             return updated;
           });
-          this.productStore.loadProducts();
-          this.productStore.loadMovements();
+          this.productStore.applySavedBill(refundedOrder.items, 1);
           this.shiftStore.loadShifts().subscribe();
         }),
         catchError((err) => {

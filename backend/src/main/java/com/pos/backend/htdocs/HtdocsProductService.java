@@ -3,6 +3,7 @@ package com.pos.backend.htdocs;
 import com.pos.backend.dto.BarcodeDto;
 import com.pos.backend.dto.CategoryDtos;
 import com.pos.backend.dto.ProductDtos;
+import com.pos.backend.dto.ProductImage;
 import com.pos.backend.dto.ProductRequest;
 import com.pos.backend.dto.ProductResponse;
 import com.pos.backend.exception.BusinessException;
@@ -34,8 +35,10 @@ public class HtdocsProductService {
 
     private static final String BASE_SELECT = """
             SELECT p.product_id, p.product_name, p.price, p.barcode, p.category_id,
-                   p.image, p.stock_qty, p.current_average_cost, p.active,
-                   COALESCE(o.out_of_stock_qty, 10) AS min_stock
+                   p.stock_qty, p.current_average_cost, p.active,
+                   COALESCE(o.out_of_stock_qty, 10) AS min_stock,
+            """ + ProductImage.columns("p.image") + """
+
             FROM product p
             LEFT JOIN out_of_stock o ON o.product_id = p.product_id AND o.active = 1
             WHERE p.product_id > 2
@@ -124,9 +127,9 @@ public class HtdocsProductService {
 
         String pageSql = """
                 SELECT p.product_id, p.product_name, p.price, p.barcode, p.category_id,
-                       p.image, p.stock_qty, p.current_average_cost, p.active,
-                       COALESCE(o.out_of_stock_qty, 10) AS min_stock
-                """ + fromJoin + where + " ORDER BY p.product_id DESC LIMIT ? OFFSET ?";
+                       p.stock_qty, p.current_average_cost, p.active,
+                       COALESCE(o.out_of_stock_qty, 10) AS min_stock,
+                """ + ProductImage.columns("p.image") + fromJoin + where + " ORDER BY p.product_id DESC LIMIT ? OFFSET ?";
 
         List<ProductResponse> rawRows = jdbc.query(pageSql, (rs, i) -> mapRow(rs, Map.of()), pageParams.toArray());
         if (!rawRows.isEmpty()) {
@@ -323,7 +326,8 @@ public class HtdocsProductService {
 
         BigDecimal cost = r.costPrice() != null ? r.costPrice() : existing.costPrice();
         int active = r.active() != null ? (r.active() ? 1 : 0) : (Boolean.TRUE.equals(existing.active()) ? 1 : 0);
-        String image = blankToNull(r.imageUrl());
+        // The client sends back the link it was given when the picture did not change.
+        String image = ProductImage.isLinkOf(id, r.imageUrl()) ? rawImage(id) : blankToNull(r.imageUrl());
 
         jdbc.update(
                 "UPDATE product SET product_name = ?, barcode = ?, price = ?, current_average_cost = ?, category_id = ?, image = ?, active = ?, updated_at = NOW() WHERE product_id = ?",
@@ -338,6 +342,17 @@ public class HtdocsProductService {
         }
 
         return get(id);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductImage image(Long id, String key) {
+        return ProductImage.open(rawImage(id), key);
+    }
+
+    private String rawImage(Long id) {
+        List<String> rows = jdbc.query("SELECT image FROM product WHERE product_id = ?",
+                (rs, i) -> rs.getString("image"), id);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     @Transactional
@@ -450,7 +465,7 @@ public class HtdocsProductService {
                 price,
                 cost,
                 catId,
-                rs.getString("image"),
+                ProductImage.url(id, rs.getString("image_link"), rs.getString("image_tag")),
                 stock,
                 minStock,
                 rs.getInt("active") == 1,

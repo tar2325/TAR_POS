@@ -7,16 +7,18 @@ import com.pos.backend.model.Product;
 import com.pos.backend.model.SaleItem;
 import com.pos.backend.model.SaleOrder;
 import com.pos.backend.model.StockMovementType;
-import com.pos.backend.repository.ProductRepository;
 import com.pos.backend.repository.SaleOrderRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -28,9 +30,10 @@ import java.util.*;
 public class SaleService {
 
     private final SaleOrderRepository saleOrderRepository;
-    private final ProductRepository productRepository;
     private final StockService stockService;
     private final ShiftService shifts;
+    private final EntityManager entityManager;
+    private final JdbcTemplate jdbc;
 
     @Transactional
     public SaleDtos.SaleOrderResponse checkout(SaleDtos.CreateSaleRequest req, String username) {
@@ -71,9 +74,13 @@ public class SaleService {
         BigDecimal totalCost = BigDecimal.ZERO;
         int totalItemCount = 0;
 
+        Map<Long, Product> products = stockService.lockAll(
+                req.items().stream().map(SaleDtos.CreateSaleItemRequest::productId).toList());
+        List<SaleItem> items = new ArrayList<>();
+        List<StockService.StockChange> stockChanges = new ArrayList<>();
+
         for (SaleDtos.CreateSaleItemRequest itemReq : req.items()) {
-            Product product = productRepository.findByIdForUpdate(itemReq.productId())
-                    .orElseThrow(() -> new NotFoundException("ไม่พบสินค้า id: " + itemReq.productId()));
+            Product product = products.get(itemReq.productId());
 
             if (!Boolean.TRUE.equals(product.getActive())) {
                 throw new BusinessException("สินค้า \"" + product.getName() + "\" ปิดการใช้งานอยู่");
@@ -84,14 +91,7 @@ public class SaleService {
                 throw new BusinessException("จำนวนสินค้าต้องมากกว่า 0");
             }
 
-            // Atomically deduct inventory & record movement via StockService
-            stockService.apply(
-                    product.getId(),
-                    -qty,
-                    StockMovementType.SALE,
-                    "ขายสินค้า บิล " + receiptNo,
-                    username
-            );
+            stockChanges.add(new StockService.StockChange(product, -qty));
 
             BigDecimal price = product.getPrice();
             if (itemReq.price() != null && price.compareTo(itemReq.price()) != 0)
@@ -122,12 +122,14 @@ public class SaleService {
                     .marginPercent(marginPercent)
                     .build();
 
-            order.addItem(item);
+            items.add(item);
 
             subtotal = subtotal.add(lineTotal);
             totalCost = totalCost.add(lineCost);
             totalItemCount += qty;
         }
+
+        stockService.applyAll(stockChanges, StockMovementType.SALE, "ขายสินค้า บิล " + receiptNo, username);
 
         BigDecimal total = subtotal.subtract(discount).add(tax).setScale(2, RoundingMode.HALF_UP);
         BigDecimal grossProfit = total.subtract(totalCost).setScale(2, RoundingMode.HALF_UP);
@@ -153,15 +155,40 @@ public class SaleService {
         order.setGrossProfit(grossProfit);
         order.setProfitMarginPercent(profitMarginPercent);
 
-        SaleOrder saved = saleOrderRepository.save(order);
+        SaleOrder saved = saveWithItems(order, items);
         log.info("Sale recorded: receiptNo={}, total={}, items={}", saved.getReceiptNo(), saved.getTotal(), saved.getItemCount());
         return SaleDtos.SaleOrderResponse.from(saved);
+    }
+
+    /**
+     * Hibernate sends one insert per item because of the IDENTITY id, so the items go out in a
+     * JDBC batch instead. The order is detached first, otherwise it would insert them again.
+     */
+    private SaleOrder saveWithItems(SaleOrder order, List<SaleItem> items) {
+        SaleOrder saved = saleOrderRepository.saveAndFlush(order);
+        entityManager.detach(saved);
+        jdbc.batchUpdate("""
+                INSERT INTO sale_items
+                    (sale_order_id, product_id, product_name, sku, barcode, category_name, quantity,
+                     cost_price, price, line_cost, line_total, line_profit, margin_percent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, items.stream().map(i -> new Object[]{
+                saved.getId(), i.getProduct().getId(), i.getProductName(), i.getSku(), i.getBarcode(),
+                i.getCategoryName(), i.getQuantity(), i.getCostPrice(), i.getPrice(), i.getLineCost(),
+                i.getLineTotal(), i.getLineProfit(), i.getMarginPercent()}).toList(),
+                new int[]{Types.BIGINT, Types.BIGINT, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR,
+                        Types.VARCHAR, Types.INTEGER, Types.NUMERIC, Types.NUMERIC, Types.NUMERIC,
+                        Types.NUMERIC, Types.NUMERIC, Types.NUMERIC});
+        items.forEach(saved::addItem);
+        return saved;
     }
 
     @Transactional(readOnly = true)
     public List<SaleDtos.SaleOrderResponse> list(int limit) {
         PageRequest page = PageRequest.of(0, Math.min(Math.max(limit, 1), 500));
-        return saleOrderRepository.findAllWithItems(page).stream()
+        List<Long> ids = saleOrderRepository.findRecentIds(page);
+        if (ids.isEmpty()) return List.of();
+        return saleOrderRepository.findByIdsWithItems(ids).stream()
                 .map(SaleDtos.SaleOrderResponse::from)
                 .toList();
     }
@@ -184,15 +211,14 @@ public class SaleService {
             throw new BusinessException("บิลนี้ถูกคืนไปแล้ว");
         }
 
-        for (SaleItem item : order.getItems()) {
-            stockService.apply(
-                    item.getProduct().getId(),
-                    item.getQuantity(),
-                    StockMovementType.REFUND,
-                    "คืนสินค้า บิล " + receiptNo,
-                    username
-            );
-        }
+        Map<Long, Product> products = stockService.lockAll(
+                order.getItems().stream().map(item -> item.getProduct().getId()).toList());
+        stockService.applyAll(
+                order.getItems().stream()
+                        .map(item -> new StockService.StockChange(
+                                products.get(item.getProduct().getId()), item.getQuantity()))
+                        .toList(),
+                StockMovementType.REFUND, "คืนสินค้า บิล " + receiptNo, username);
 
         order.setRefunded(true);
         order.setRefundedAt(LocalDateTime.now());

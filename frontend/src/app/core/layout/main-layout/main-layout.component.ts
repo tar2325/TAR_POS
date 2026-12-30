@@ -32,7 +32,6 @@ export class MainLayoutComponent {
   constructor() {
     this.categoryStore.loadCategories();
     this.productStore.loadProducts();
-    this.productStore.loadMovements();
     this.saleStore.loadServerOrders();
   }
 

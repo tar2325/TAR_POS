@@ -12,6 +12,13 @@ spring:
     name: pos-backend
   profiles:
     active: htdocs
+  # ลดจำนวนรอบที่คุยกับฐานข้อมูล เพราะฐานข้อมูลบนคลาวด์อยู่ไกล
+  jpa:
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+        query:
+          fail_on_pagination_over_collection_fetch: true
 
 # Springdoc OpenAPI / Swagger Configuration
 springdoc:

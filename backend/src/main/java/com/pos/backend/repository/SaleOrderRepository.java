@@ -18,18 +18,20 @@ public interface SaleOrderRepository extends JpaRepository<SaleOrder, Long> {
     Optional<SaleOrder> findByReceiptNo(String receiptNo);
 
     interface ShiftTotals {
+        Long getShiftId();
         long getBills();
         java.math.BigDecimal getCash();
         java.math.BigDecimal getTransfer();
     }
 
     @Query("""
-        select count(o) as bills,
+        select o.shiftId as shiftId, count(o) as bills,
           coalesce(sum(case when o.paymentMethod='CASH' then o.total else 0 end),0) as cash,
           coalesce(sum(case when o.paymentMethod='TRANSFER' then o.total else 0 end),0) as transfer
-        from SaleOrder o where o.shiftId=:id and o.refunded = false
+        from SaleOrder o where o.shiftId in :ids and o.refunded = false
+        group by o.shiftId
         """)
-    ShiftTotals totals(@Param("id") Long id);
+    List<ShiftTotals> totals(@Param("ids") List<Long> ids);
 
     @EntityGraph(attributePaths = {"items"})
     @Query("SELECT DISTINCT o FROM SaleOrder o WHERE o.shiftId = :shiftId ORDER BY o.createdAt DESC")
@@ -46,7 +48,11 @@ public interface SaleOrderRepository extends JpaRepository<SaleOrder, Long> {
             @Param("end") LocalDateTime end
     );
 
+    /** Paging and fetching items together would read every bill ever sold, so page the ids first. */
+    @Query("SELECT o.id FROM SaleOrder o ORDER BY o.createdAt DESC, o.id DESC")
+    List<Long> findRecentIds(Pageable pageable);
+
     @EntityGraph(attributePaths = {"items"})
-    @Query("SELECT DISTINCT o FROM SaleOrder o ORDER BY o.createdAt DESC")
-    List<SaleOrder> findAllWithItems(Pageable pageable);
+    @Query("SELECT DISTINCT o FROM SaleOrder o WHERE o.id IN :ids ORDER BY o.createdAt DESC, o.id DESC")
+    List<SaleOrder> findByIdsWithItems(@Param("ids") List<Long> ids);
 }

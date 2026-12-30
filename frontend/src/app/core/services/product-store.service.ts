@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, Subscription, catchError, map, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { MOCK_PRODUCTS } from '../data/product-mock.data';
 import { generateBarcodeFromSku, ParsedBulkProductRow, suggestNextSku } from '../utils/barcode.util';
@@ -13,6 +13,8 @@ export interface BulkCreateProductsResult {
   errors: string[];
 }
 
+const PRODUCTS_MAX_AGE_MS = 60_000;
+
 @Injectable({ providedIn: 'root' })
 export class ProductStoreService {
   private readonly http = inject(HttpClient, { optional: true });
@@ -20,6 +22,8 @@ export class ProductStoreService {
   private readonly products = signal<Product[]>(MOCK_PRODUCTS.map((item) => ({ ...item })));
   private readonly movements = signal<StockMovement[]>([]);
   private movementId = 1;
+  private productsRequest?: Subscription;
+  private productsLoadedAt = 0;
 
   readonly productList = this.products.asReadonly();
   readonly movementList = this.movements.asReadonly();
@@ -32,14 +36,16 @@ export class ProductStoreService {
 
   constructor() {
     this.loadProducts();
-    this.loadMovements();
   }
 
+  /** Asks for the list once: callers that arrive while it is on its way share the answer. */
   loadProducts(): void {
     if (typeof window === 'undefined' || !this.http) return;
-    this.http.get<Product[]>(`${environment.apiUrl}/products`).subscribe({
+    if (this.productsRequest && !this.productsRequest.closed) return;
+    this.productsRequest = this.http.get<Product[]>(`${environment.apiUrl}/products`).subscribe({
       next: (data) => {
         if (Array.isArray(data)) {
+          this.productsLoadedAt = Date.now();
           this.products.set(
             data.map((p) => ({
               ...p,
@@ -52,6 +58,25 @@ export class ProductStoreService {
         console.warn('Failed to load products from API, using fallback data:', err?.message || err);
       },
     });
+  }
+
+  /**
+   * Moves stock by the lines of a saved bill, so the full list is not downloaded after every sale.
+   * A list older than a minute is still refreshed, to pick up what other tills sold.
+   */
+  applySavedBill(items: readonly { productId: number; quantity: number }[], sign: 1 | -1): void {
+    const change = new Map<number, number>();
+    for (const item of items) {
+      change.set(item.productId, (change.get(item.productId) ?? 0) + sign * item.quantity);
+    }
+    this.products.update((list) =>
+      list.map((p) => (change.has(p.id) ? { ...p, stock: p.stock + change.get(p.id)! } : p)),
+    );
+    const outdatedAnswerComing = !!this.productsRequest && !this.productsRequest.closed;
+    if (outdatedAnswerComing || Date.now() - this.productsLoadedAt > PRODUCTS_MAX_AGE_MS) {
+      this.productsRequest?.unsubscribe();
+      this.loadProducts();
+    }
   }
 
   hasHttpClient(): boolean {
@@ -199,11 +224,16 @@ export class ProductStoreService {
     return product.stock >= cartQuantity + addQty;
   }
 
-  createProduct(payload: ProductPayload): Product {
+  private addLocalProduct(payload: ProductPayload): Product {
     const id = this.getNextProductId();
     const normalized = this.normalizePayload(payload, id);
     const product: Product = { id, ...normalized };
     this.products.update((items) => [...items, product]);
+    return product;
+  }
+
+  createProduct(payload: ProductPayload): Product {
+    const product = this.addLocalProduct(payload);
 
     if (this.http) {
       this.http.post<Product>(`${environment.apiUrl}/products`, {
@@ -292,7 +322,7 @@ export class ProductStoreService {
       }
 
       try {
-        this.createProduct({
+        this.addLocalProduct({
           sku: row.sku,
           barcode: '',
           name: row.name,

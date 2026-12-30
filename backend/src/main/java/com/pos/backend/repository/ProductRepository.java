@@ -3,7 +3,6 @@ package com.pos.backend.repository;
 import com.pos.backend.model.Product;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,11 +12,9 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
+public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByBarcode(String barcode);
-
-    boolean existsByBarcode(String barcode);
 
     boolean existsBySkuIgnoreCase(String sku);
 
@@ -35,17 +32,15 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
             """)
     Optional<Product> findByAnyBarcode(@Param("code") String code);
 
-    @Query("""
-            select p from Product p
-            where lower(p.name) like lower(concat('%', :q, '%'))
-               or lower(p.sku) like lower(concat('%', :q, '%'))
-               or p.barcode like concat('%', :q, '%')
-            order by p.name
+    /** Every product using this code, as its primary or an extra barcode. */
+    @Query(nativeQuery = true, value = """
+            SELECT id FROM products WHERE barcode = :code
+            UNION ALL SELECT product_id FROM product_barcodes WHERE barcode = :code
             """)
-    List<Product> search(@Param("q") String query);
+    List<Long> findIdsUsingBarcode(@Param("code") String code);
 
-    @Query("select p from Product p where p.active = true and p.stock <= p.minStock order by p.stock asc, p.name")
-    List<Product> findLowStock();
+    @Query("select p.imageUrl from Product p where p.id = :id")
+    Optional<String> findImageById(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")

@@ -47,6 +47,10 @@ export class InventoryListComponent {
   protected readonly movements = this.store.movementList;
   protected readonly canAdjust = computed(() => this.authService.hasRole(['ADMIN', 'MANAGER']));
 
+  constructor() {
+    this.store.loadMovements();
+  }
+
   movementLabel(type: StockMovementType): string {
     return MOVEMENT_LABELS[type] ?? type;
   }
