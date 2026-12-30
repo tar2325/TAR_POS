@@ -26,7 +26,7 @@ export class ReceiptDialogComponent implements OnInit {
     this.printer.refreshStatus().subscribe((s) => {
       if (!s.connected) {
         this.usbError.set(true);
-        this.usbStatus.set('ไม่พบ Xprinter XP-58 (USB 0483:070B) กรุณาตรวจสาย USB');
+        this.usbStatus.set(this.printer.problem());
       } else {
         this.usbError.set(false);
         this.usbStatus.set(`พร้อมพิมพ์: ${s.name} • 58 มม.`);

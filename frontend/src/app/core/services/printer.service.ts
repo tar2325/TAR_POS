@@ -1,8 +1,9 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, from, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ReceiptData } from '../../models/receipt.model';
+import { PRINTER_AGENT_URL, resolvePrinterUrl } from '../utils/printer-url.util';
 
 export type PrinterJobAction = 'receipt' | 'drawer' | 'both';
 
@@ -28,11 +29,21 @@ interface BitmapPayload {
 
 type CanvasRow = [string, string] | null;
 
+const CHECK_CABLE = 'ไม่พบ Xprinter XP-58 กรุณาตรวจสาย USB และเปิดเครื่องพิมพ์';
+const OPEN_AGENT =
+  'ติดต่อโปรแกรมช่วยพิมพ์ในคอมเครื่องนี้ไม่ได้ เปิดไฟล์ start-printer-agent.bat แล้วค้นหาอีกครั้ง ถ้าเบราว์เซอร์ถามให้กดอนุญาต';
+
 const XP58_WIDTH = 384; // 58mm (48 bytes per row)
+
+export const PRINTER_BASE_URL = new InjectionToken<string>('PRINTER_BASE_URL', {
+  providedIn: 'root',
+  factory: () => resolvePrinterUrl(globalThis.location?.hostname ?? '', environment.apiUrl),
+});
 
 @Injectable({ providedIn: 'root' })
 export class PrinterService {
   private readonly http = inject(HttpClient, { optional: true });
+  private readonly baseUrl = inject(PRINTER_BASE_URL);
 
   readonly status = signal<PrinterStatus>({
     connected: false,
@@ -43,19 +54,23 @@ export class PrinterService {
   });
 
   readonly checking = signal(false);
+  /** บอกพนักงานว่าต้องทำอะไรเมื่อใช้เครื่องพิมพ์ไม่ได้ */
+  readonly problem = signal('');
 
   refreshStatus(): Observable<PrinterStatus> {
     if (!this.http) {
       return of(this.status());
     }
     this.checking.set(true);
-    return this.http.get<PrinterStatus>(`${environment.apiUrl}/printer/status`).pipe(
+    return this.http.get<PrinterStatus>(`${this.baseUrl}/printer/status`).pipe(
       tap((s) => {
         this.status.set(s);
+        this.problem.set(s.connected ? '' : CHECK_CABLE);
         this.checking.set(false);
       }),
       catchError(() => {
         this.status.update((curr) => ({ ...curr, connected: false }));
+        this.problem.set(this.baseUrl === PRINTER_AGENT_URL ? OPEN_AGENT : CHECK_CABLE);
         this.checking.set(false);
         return of(this.status());
       }),
@@ -68,13 +83,13 @@ export class PrinterService {
     }
 
     if (action === 'drawer') {
-      return this.http.post<PrintJobResult>(`${environment.apiUrl}/printer/print`, { action });
+      return this.http.post<PrintJobResult>(`${this.baseUrl}/printer/print`, { action });
     }
 
     const bitmapPromise = receipt ? this.renderReceiptBitmap(receipt) : this.renderTestBitmap();
     return from(bitmapPromise).pipe(
       switchMap((bitmap) =>
-        this.http!.post<PrintJobResult>(`${environment.apiUrl}/printer/print`, {
+        this.http!.post<PrintJobResult>(`${this.baseUrl}/printer/print`, {
           action,
           width: bitmap.width,
           height: bitmap.height,

@@ -35,7 +35,7 @@ export class PrinterSettingsDialogComponent implements OnInit {
         this.statusText.set('พบช่อง USB • เลือกโปรไฟล์ Xprinter XP-58 (58 มม.) พร้อมใช้งานแล้ว');
       } else {
         this.statusError.set(true);
-        this.statusText.set('ไม่พบ Xprinter XP-58 (USB 0483:070B) กรุณาตรวจสาย USB และเปิดเครื่องแล้วกด "ค้นหาอีกครั้ง"');
+        this.statusText.set(this.printer.problem());
       }
     });
   }
