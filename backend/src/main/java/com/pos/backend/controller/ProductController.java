@@ -30,6 +30,19 @@ public class ProductController {
         return productService.list(q);
     }
 
+    @GetMapping("/page")
+    @Operation(summary = "Paginated product list with optional search, category, status, and low-stock filters")
+    public com.pos.backend.dto.ProductDtos.ProductPageResponse listPage(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false, name = "q") String q,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(defaultValue = "false") boolean lowStock
+    ) {
+        return productService.listPage(page, size, q, categoryId, active, lowStock);
+    }
+
     @GetMapping("/{id}")
     public ProductResponse get(@PathVariable Long id) {
         return productService.get(id);

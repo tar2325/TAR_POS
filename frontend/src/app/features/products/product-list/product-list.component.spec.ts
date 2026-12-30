@@ -117,4 +117,22 @@ describe('ProductListComponent', () => {
     );
     expect(mockDialog.open).not.toHaveBeenCalled();
   });
+
+  it('should paginate products when changing pageSize and navigating pages', () => {
+    const fixture = TestBed.createComponent(ProductListComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const total = (component as any).totalElements();
+    expect(total).toBeGreaterThan(2);
+
+    component.onPageSizeChange(2);
+    expect((component as any).products().length).toBe(2);
+    expect((component as any).pageIndex()).toBe(0);
+    expect((component as any).totalPages()).toBe(Math.ceil(total / 2));
+
+    component.goToPage(1);
+    expect((component as any).pageIndex()).toBe(1);
+    expect((component as any).products().length).toBeGreaterThan(0);
+  });
 });

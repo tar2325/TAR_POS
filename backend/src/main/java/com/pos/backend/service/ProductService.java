@@ -13,14 +13,22 @@ import com.pos.backend.model.StockMovementType;
 import com.pos.backend.repository.ProductBarcodeRepository;
 import com.pos.backend.repository.ProductRepository;
 import com.pos.backend.repository.StockMovementRepository;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -38,9 +46,81 @@ public class ProductService {
     @Transactional(readOnly = true)
     public List<ProductResponse> list(String query) {
         List<Product> rows = (query == null || query.isBlank())
-                ? productRepository.findAll()
+                ? productRepository.findAll(Sort.by(Sort.Direction.DESC, "id"))
                 : productRepository.search(query.trim());
-        return rows.stream().map(ProductResponse::from).toList();
+        return toResponses(rows);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductDtos.ProductPageResponse listPage(
+            int page,
+            int size,
+            String query,
+            Long categoryId,
+            Boolean active,
+            boolean lowStock
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(200, size));
+
+        Specification<Product> spec = (root, cq, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (categoryId != null) {
+                predicates.add(cb.equal(root.get("category").get("id"), categoryId));
+            }
+            if (active != null) {
+                predicates.add(cb.equal(root.get("active"), active));
+            }
+            if (lowStock) {
+                predicates.add(cb.isTrue(root.get("active")));
+                predicates.add(cb.lessThanOrEqualTo(root.get("stock"), root.get("minStock")));
+            }
+            if (query != null && !query.isBlank()) {
+                String pattern = "%" + query.trim().toLowerCase() + "%";
+                var sub = cq.subquery(Long.class);
+                var b = sub.from(ProductBarcode.class);
+                sub.select(cb.literal(1L))
+                        .where(cb.equal(b.get("product"), root), cb.like(cb.lower(b.get("barcode")), pattern));
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("name")), pattern),
+                        cb.like(cb.lower(root.get("sku")), pattern),
+                        cb.like(cb.lower(root.get("barcode")), pattern),
+                        cb.exists(sub)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id"));
+        Page<Product> result = productRepository.findAll(spec, pageable);
+        List<ProductResponse> content = toResponses(result.getContent());
+
+        return new ProductDtos.ProductPageResponse(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isFirst(),
+                result.isLast()
+        );
+    }
+
+    /** Batch-loads extra barcodes in 1 SQL query to eliminate N+1 lazy queries. */
+    private List<ProductResponse> toResponses(List<Product> products) {
+        if (products.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = products.stream().map(Product::getId).toList();
+        Map<Long, List<BarcodeDto>> barcodesByProduct = new HashMap<>();
+        for (ProductBarcode b : barcodeRepository.findByProductIdIn(ids)) {
+            barcodesByProduct
+                    .computeIfAbsent(b.getProduct().getId(), k -> new ArrayList<>())
+                    .add(new BarcodeDto(b.getBarcode(), b.getPackQty()));
+        }
+        return products.stream()
+                .map(p -> ProductResponse.from(p, barcodesByProduct.getOrDefault(p.getId(), List.of())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -59,7 +139,7 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<ProductResponse> lowStock() {
-        return productRepository.findLowStock().stream().map(ProductResponse::from).toList();
+        return toResponses(productRepository.findLowStock());
     }
 
     @Transactional

@@ -32,4 +32,15 @@ public final class ProductDtos {
             List<ProductResponse> products
     ) {
     }
+
+    public record ProductPageResponse(
+            List<ProductResponse> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages,
+            boolean first,
+            boolean last
+    ) {
+    }
 }

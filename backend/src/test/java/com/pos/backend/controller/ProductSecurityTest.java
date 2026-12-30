@@ -22,6 +22,7 @@ import java.util.List;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -155,6 +156,81 @@ class ProductSecurityTest {
                     .andExpect(status().isCreated());
         } finally {
             productRepository.findByBarcode("885777" + uniqueCode).ifPresent(productRepository::delete);
+            categoryRepository.deleteById(cat.getId());
+        }
+    }
+
+    @Test
+    @DisplayName("GET /products/page returns paginated products with search and category filter")
+    void shouldReturnPaginatedProducts() throws Exception {
+        Category cat = categoryRepository.save(Category.builder()
+                .name("หมวดแบ่งหน้า-" + System.nanoTime())
+                .icon("apps")
+                .sortOrder(98)
+                .active(true)
+                .build());
+
+        AppUser manager = AppUser.builder()
+                .id(101L)
+                .username("manager_page_tester")
+                .role(UserRole.MANAGER)
+                .build();
+        String token = jwtService.issue(manager);
+        String prefix = "PG" + String.valueOf(System.nanoTime()).substring(0, 6);
+
+        List<String> createdBarcodes = new java.util.ArrayList<>();
+        try {
+            for (int i = 1; i <= 5; i++) {
+                String bc = "88591" + prefix.substring(2) + i;
+                createdBarcodes.add(bc);
+                ProductRequest req = new ProductRequest(
+                        prefix + "-" + i,
+                        bc,
+                        "สินค้าแบ่งหน้า " + prefix + " #" + i,
+                        BigDecimal.valueOf(10 * i),
+                        BigDecimal.valueOf(5 * i),
+                        cat.getId(),
+                        null,
+                        0,
+                        2,
+                        true,
+                        null
+                );
+                mockMvc.perform(post("/products")
+                                .header("Authorization", "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                        .andExpect(status().isCreated());
+            }
+
+            // Page 0, size 2 filtered by categoryId -> 2 items, totalElements=5, totalPages=3
+            mockMvc.perform(get("/products/page")
+                            .param("page", "0")
+                            .param("size", "2")
+                            .param("categoryId", String.valueOf(cat.getId()))
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content.length()").value(2))
+                    .andExpect(jsonPath("$.page").value(0))
+                    .andExpect(jsonPath("$.size").value(2))
+                    .andExpect(jsonPath("$.totalElements").value(5))
+                    .andExpect(jsonPath("$.totalPages").value(3))
+                    .andExpect(jsonPath("$.first").value(true))
+                    .andExpect(jsonPath("$.last").value(false));
+
+            // Page 2 (last page), size 2 -> 1 remaining item
+            mockMvc.perform(get("/products/page")
+                            .param("page", "2")
+                            .param("size", "2")
+                            .param("q", prefix)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content.length()").value(1))
+                    .andExpect(jsonPath("$.last").value(true));
+        } finally {
+            for (String bc : createdBarcodes) {
+                productRepository.findByBarcode(bc).ifPresent(productRepository::delete);
+            }
             categoryRepository.deleteById(cat.getId());
         }
     }

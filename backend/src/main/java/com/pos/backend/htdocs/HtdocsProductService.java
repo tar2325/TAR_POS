@@ -65,6 +65,112 @@ public class HtdocsProductService {
     }
 
     @Transactional(readOnly = true)
+    public ProductDtos.ProductPageResponse listPage(
+            int page,
+            int size,
+            String query,
+            Long categoryId,
+            Boolean active,
+            boolean lowStock
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(200, size));
+
+        StringBuilder where = new StringBuilder(" WHERE p.product_id > 2");
+        List<Object> params = new ArrayList<>();
+
+        if (categoryId != null) {
+            where.append(" AND p.category_id = ?");
+            params.add(categoryId);
+        }
+        if (active != null) {
+            where.append(" AND p.active = ?");
+            params.add(active ? 1 : 0);
+        }
+        if (lowStock) {
+            where.append(" AND p.active = 1 AND p.stock_qty <= COALESCE(o.out_of_stock_qty, 10)");
+        }
+        if (query != null && !query.isBlank()) {
+            String like = "%" + query.trim().toLowerCase() + "%";
+            where.append("""
+                     AND (
+                        LOWER(p.product_name) LIKE ?
+                        OR LOWER(COALESCE(p.barcode, '')) LIKE ?
+                        OR CONCAT('p', LPAD(p.product_id, 4, '0')) LIKE ?
+                        OR EXISTS (
+                            SELECT 1 FROM product_uom u
+                            WHERE u.product_id = p.product_id AND u.active = 1 AND LOWER(COALESCE(u.barcode, '')) LIKE ?
+                        )
+                     )
+                    """);
+            params.add(like);
+            params.add(like);
+            params.add(like);
+            params.add(like);
+        }
+
+        String fromJoin = " FROM product p LEFT JOIN out_of_stock o ON o.product_id = p.product_id AND o.active = 1";
+        Long totalObj = jdbc.queryForObject(
+                "SELECT COUNT(*)" + fromJoin + where,
+                Long.class,
+                params.toArray()
+        );
+        long total = totalObj != null ? totalObj : 0L;
+        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / safeSize);
+
+        List<Object> pageParams = new ArrayList<>(params);
+        pageParams.add(safeSize);
+        pageParams.add((long) safePage * safeSize);
+
+        String pageSql = """
+                SELECT p.product_id, p.product_name, p.price, p.barcode, p.category_id,
+                       p.image, p.stock_qty, p.current_average_cost, p.active,
+                       COALESCE(o.out_of_stock_qty, 10) AS min_stock
+                """ + fromJoin + where + " ORDER BY p.product_id DESC LIMIT ? OFFSET ?";
+
+        List<ProductResponse> rawRows = jdbc.query(pageSql, (rs, i) -> mapRow(rs, Map.of()), pageParams.toArray());
+        if (!rawRows.isEmpty()) {
+            Map<Long, List<BarcodeDto>> uomMap = loadExtraBarcodesForIds(
+                    rawRows.stream().map(ProductResponse::id).toList()
+            );
+            rawRows = rawRows.stream()
+                    .map(r -> new ProductResponse(
+                            r.id(), r.sku(), r.barcode(), r.name(), r.price(), r.costPrice(),
+                            r.categoryId(), r.imageUrl(), r.stock(), r.minStock(), r.active(),
+                            uomMap.getOrDefault(r.id(), List.of())
+                    ))
+                    .toList();
+        }
+
+        return new ProductDtos.ProductPageResponse(
+                rawRows,
+                safePage,
+                safeSize,
+                total,
+                totalPages,
+                safePage == 0,
+                totalPages == 0 || safePage >= totalPages - 1
+        );
+    }
+
+    private Map<Long, List<BarcodeDto>> loadExtraBarcodesForIds(List<Long> productIds) {
+        if (productIds.isEmpty()) return Map.of();
+        String placeholders = String.join(",", Collections.nCopies(productIds.size(), "?"));
+        Map<Long, List<BarcodeDto>> map = new HashMap<>();
+        jdbc.query(
+                "SELECT product_id, barcode, multiple_qty FROM product_uom WHERE active = 1 AND barcode IS NOT NULL AND barcode <> '' AND product_id IN (" + placeholders + ")",
+                rs -> {
+                    long pid = rs.getLong("product_id");
+                    int qty = Math.max(1, (int) Math.round(rs.getDouble("multiple_qty")));
+                    map.computeIfAbsent(pid, k -> new ArrayList<>())
+                            .add(new BarcodeDto(rs.getString("barcode"), qty));
+                },
+                productIds.toArray()
+        );
+        return map;
+    }
+
+    @Transactional(readOnly = true)
     public ProductResponse get(Long id) {
         Map<Long, List<BarcodeDto>> uomMap = loadExtraBarcodesFor(id);
         List<ProductResponse> rows = jdbc.query(

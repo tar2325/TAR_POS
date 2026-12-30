@@ -64,16 +64,47 @@
     </section>
   }
 
-  <label class="adm-search list-search">
-    <mat-icon>search</mat-icon>
-    <input
-      type="search"
-      aria-label="ค้นหาสินค้า"
-      placeholder="ค้นหาตามชื่อ รหัส หรือบาร์โค้ด"
-      [ngModel]="searchQuery()"
-      (ngModelChange)="onSearch($event)"
-    />
-  </label>
+  <div class="list-toolbar">
+    <label class="adm-search list-search">
+      <mat-icon>search</mat-icon>
+      <input
+        type="search"
+        aria-label="ค้นหาสินค้า"
+        placeholder="ค้นหาตามชื่อ รหัส หรือบาร์โค้ด"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="onSearch($event)"
+      />
+    </label>
+
+    <div class="list-filters">
+      <select
+        class="adm-select"
+        aria-label="กรองตามหมวดหมู่"
+        [ngModel]="selectedCategoryId()"
+        (ngModelChange)="onCategoryChange($event)"
+      >
+        <option [ngValue]="null">ทุกหมวดหมู่</option>
+        @for (cat of categories(); track cat.id) {
+          <option [ngValue]="cat.id">{{ cat.name }}</option>
+        }
+      </select>
+
+      <select
+        class="adm-select adm-select--compact"
+        aria-label="จำนวนรายการต่อหน้า"
+        [ngModel]="pageSize()"
+        (ngModelChange)="onPageSizeChange($event)"
+      >
+        @for (opt of pageSizeOptions; track opt) {
+          <option [ngValue]="opt">{{ opt }} / หน้า</option>
+        }
+      </select>
+
+      <span class="list-count" aria-live="polite">
+        ทั้งหมด <strong>{{ totalElements() }}</strong> รายการ
+      </span>
+    </div>
+  </div>
 
   @if (loading()) {
     <app-loading />
@@ -200,5 +231,65 @@
         </li>
       }
     </ul>
+
+    @if (totalElements() > 0) {
+      <nav class="pager" aria-label="เปลี่ยนหน้าสินค้า">
+        <span class="pager__info">
+          แสดง {{ rangeStart() }}–{{ rangeEnd() }} จาก {{ totalElements() }} รายการ
+          (หน้า {{ pageIndex() + 1 }} / {{ totalPages() }})
+        </span>
+        <div class="pager__controls">
+          <button
+            type="button"
+            class="adm-btn adm-btn--icon"
+            aria-label="หน้าแรก"
+            [disabled]="isFirstPage()"
+            (click)="goToPage(0)"
+          >
+            <mat-icon>first_page</mat-icon>
+          </button>
+          <button
+            type="button"
+            class="adm-btn adm-btn--icon"
+            aria-label="หน้าก่อนหน้า"
+            [disabled]="isFirstPage()"
+            (click)="goToPage(pageIndex() - 1)"
+          >
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+
+          @for (p of visiblePages(); track p) {
+            <button
+              type="button"
+              class="adm-btn pager__num"
+              [class.adm-btn--main]="p === pageIndex()"
+              [attr.aria-current]="p === pageIndex() ? 'page' : null"
+              (click)="goToPage(p)"
+            >
+              {{ p + 1 }}
+            </button>
+          }
+
+          <button
+            type="button"
+            class="adm-btn adm-btn--icon"
+            aria-label="หน้าถัดไป"
+            [disabled]="isLastPage()"
+            (click)="goToPage(pageIndex() + 1)"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+          <button
+            type="button"
+            class="adm-btn adm-btn--icon"
+            aria-label="หน้าสุดท้าย"
+            [disabled]="isLastPage()"
+            (click)="goToPage(totalPages() - 1)"
+          >
+            <mat-icon>last_page</mat-icon>
+          </button>
+        </div>
+      </nav>
+    }
   }
 </div>

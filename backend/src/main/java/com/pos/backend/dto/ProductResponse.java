@@ -20,9 +20,13 @@ public record ProductResponse(
         List<BarcodeDto> extraBarcodes) {
 
     public static ProductResponse from(Product p) {
+        return from(p, p.getExtraBarcodes().stream().map(b -> new BarcodeDto(b.getBarcode(), b.getPackQty())).toList());
+    }
+
+    public static ProductResponse from(Product p, List<BarcodeDto> extraBarcodes) {
         return new ProductResponse(
                 p.getId(), p.getSku(), p.getBarcode(), p.getName(), p.getPrice(), p.getCostPrice(),
                 p.getCategory().getId(), p.getImageUrl(), p.getStock(), p.getMinStock(), p.getActive(),
-                p.getExtraBarcodes().stream().map(b -> new BarcodeDto(b.getBarcode(), b.getPackQty())).toList());
+                extraBarcodes);
     }
 }

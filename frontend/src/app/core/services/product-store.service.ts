@@ -1,10 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable, catchError, map, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { MOCK_PRODUCTS } from '../data/product-mock.data';
 import { generateBarcodeFromSku, ParsedBulkProductRow, suggestNextSku } from '../utils/barcode.util';
 import { StockAdjustRequest, StockMovement } from '../../models/inventory.model';
-import { Product, ProductPayload } from '../../models/product.model';
+import { Product, ProductPage, ProductPageQuery, ProductPayload } from '../../models/product.model';
 import { CategoryStoreService } from './category-store.service';
 
 export interface BulkCreateProductsResult {
@@ -51,6 +52,88 @@ export class ProductStoreService {
         console.warn('Failed to load products from API, using fallback data:', err?.message || err);
       },
     });
+  }
+
+  hasHttpClient(): boolean {
+    return typeof window !== 'undefined' && !!this.http;
+  }
+
+  fetchPage$(query: ProductPageQuery): Observable<ProductPage> {
+    if (!this.hasHttpClient()) {
+      return of(this.sliceLocalPage(query));
+    }
+
+    let params = new HttpParams()
+      .set('page', String(Math.max(0, query.page)))
+      .set('size', String(Math.max(1, Math.min(200, query.size))));
+
+    const keyword = query.q?.trim();
+    if (keyword) {
+      params = params.set('q', keyword);
+    }
+    if (query.categoryId != null) {
+      params = params.set('categoryId', String(query.categoryId));
+    }
+    if (query.active != null) {
+      params = params.set('active', String(query.active));
+    }
+    if (query.lowStock) {
+      params = params.set('lowStock', 'true');
+    }
+
+    return this.http!.get<ProductPage>(`${environment.apiUrl}/products/page`, { params }).pipe(
+      map((res) => ({
+        ...res,
+        content: (res.content ?? []).map((p) => ({
+          ...p,
+          costPrice: p.costPrice ?? 0,
+        })),
+      })),
+      catchError((err) => {
+        console.warn('Failed to fetch product page from API, using local data:', err?.message || err);
+        return of(this.sliceLocalPage(query));
+      }),
+    );
+  }
+
+  sliceLocalPage(query: ProductPageQuery): ProductPage {
+    const safePage = Math.max(0, query.page);
+    const safeSize = Math.max(1, Math.min(200, query.size));
+    const keyword = (query.q ?? '').trim().toLowerCase();
+
+    let list = this.products();
+    if (query.categoryId != null) {
+      list = list.filter((p) => p.categoryId === query.categoryId);
+    }
+    if (query.active != null) {
+      list = list.filter((p) => p.active === query.active);
+    }
+    if (query.lowStock) {
+      list = list.filter((p) => p.active && p.stock <= (p.minStock ?? 10));
+    }
+    if (keyword) {
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(keyword) ||
+          p.sku.toLowerCase().includes(keyword) ||
+          p.barcode.toLowerCase().includes(keyword),
+      );
+    }
+
+    const totalElements = list.length;
+    const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / safeSize);
+    const start = safePage * safeSize;
+    const content = list.slice(start, start + safeSize);
+
+    return {
+      content,
+      page: safePage,
+      size: safeSize,
+      totalElements,
+      totalPages,
+      first: safePage === 0,
+      last: totalPages === 0 || safePage >= totalPages - 1,
+    };
   }
 
   loadMovements(): void {
