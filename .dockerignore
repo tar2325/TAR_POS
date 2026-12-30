@@ -1,0 +1,13 @@
+.git
+.vscode
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/.angular
+frontend/.impeccable
+backend/target
+scripts/db-sync/.env.cloud
+scripts/db-sync/exports
+scripts/db-sync/backups
+*.sql
+*.log

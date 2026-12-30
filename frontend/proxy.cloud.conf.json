@@ -1,0 +1,8 @@
+{
+  "/api": {
+    "target": "https://tar-pos.onrender.com",
+    "secure": true,
+    "changeOrigin": true,
+    "logLevel": "info"
+  }
+}
